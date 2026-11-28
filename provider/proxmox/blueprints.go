@@ -140,6 +140,13 @@ func Blueprints() []plan.Blueprint {
 					Help:    "Empty for none",
 				},
 				{
+					Name:    "nic_bond",
+					Type:    "string",
+					Default: "",
+					Label:   "Bond the first two cards",
+					Help:    "Empty: each card is its own interface. active-backup: net0 and net1 become bond0 in the guest, with the first card's address; put them on two bridges, same VLAN.",
+				},
+				{
 					Name:  "os",
 					Type:  "string",
 					Label: "Operating system",
