@@ -158,4 +158,6 @@ const (
 	BlueprintRoleCreateNetwork          = "create_network"
 	BlueprintRoleCreateInstallerMachine = "create_installer_machine"
 	BlueprintRoleDeleteMachine          = "delete_machine"
+	// BlueprintRoleCreateBridge adds a bridge to one node's own network.
+	BlueprintRoleCreateBridge = "create_bridge"
 )
