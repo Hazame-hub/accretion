@@ -75,7 +75,7 @@ type Gap struct {
 	// Reason names what failed; for denied, the privilege and the path.
 	Reason string `json:"reason"`
 	// ObservedAt is when the fact was last read, zero when it never was.
-	ObservedAt time.Time `json:"observed_at,omitempty"`
+	ObservedAt time.Time `json:"observed_at,omitzero"`
 }
 
 // Scopes of the reads a Snapshot has one error string for.
