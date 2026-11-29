@@ -1,0 +1,32 @@
+# An Ubuntu 24.04 live server ISO remastered to install unattended
+# (autoinstall): boot it (BIOS or UEFI) and it wipes vda only, installs, and
+# reboots into the installed system.
+#
+#   accrete build -f examples/images/ubuntu-24.04-unattended.iso.yaml
+#
+# Take the live server ISO and its line of SHA256SUMS from
+# https://releases.ubuntu.com/24.04/ (22.04 and 26.04 the same way). The
+# builder needs xorriso only.
+apiVersion: accretion/v1alpha1
+kind: ImageBuild
+metadata:
+  name: ubuntu-24.04-unattended
+  description: Ubuntu 24.04 LTS, one disk, ops user with sudo, guest agent
+spec:
+  format: iso
+  source:
+    path: /srv/iso/ubuntu-24.04-live-server-amd64.iso
+    sha256: 0000000000000000000000000000000000000000000000000000000000000000 # replace with the ISO's
+  iso:
+    family: ubuntu
+    kernel_args: [console=ttyS0]
+    install:
+      disk: vda
+      finish: reboot
+      guest_agent: true
+      timezone: Etc/UTC
+      packages: [tmux]
+      users:
+        - name: ops
+          sudo: true
+          ssh_keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourKey ops@example"]
