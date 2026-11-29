@@ -584,7 +584,8 @@ func Blueprints() []plan.Blueprint {
 					Type:     "string",
 					Required: true,
 					Label:    "Installer ISO",
-					Help:     "Volume id of the ISO to boot, e.g. local:iso/agent.x86_64.iso — upload it to an iso-content storage first.",
+					Help:     "The ISO to boot, from the node's storages. Volume id when typed, e.g. local:iso/agent.x86_64.iso.",
+					Selector: "iso",
 				},
 				{
 					Name:  "iso_sha256",
