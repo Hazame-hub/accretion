@@ -448,6 +448,15 @@ func printPlan(w io.Writer, p apiPlan) {
 	for _, msg := range p.Limits {
 		fmt.Fprintf(w, "  note: %s\n", msg)
 	}
+	// What could not be read, with where it was to come from: a line that
+	// needed it is unknown, and this says why in one place.
+	for _, g := range p.Gaps {
+		src := ""
+		if g.Source != "" {
+			src = " from " + g.Source
+		}
+		_, _ = fmt.Fprintf(w, "  %s: %s%s: %s\n", g.Confidence, g.Scope, src, g.Reason)
+	}
 	for _, msg := range p.Notes {
 		fmt.Fprintf(w, "  accrete: %s\n", msg)
 	}

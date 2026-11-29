@@ -40,6 +40,14 @@ type ImageAnswer struct {
 	// Err says why the image could not be resolved: none or several of that
 	// name, or the provider could not be asked.
 	Err string
+	// Confidence is how far the listing behind the answer can be trusted.
+	// Empty reads as observed when Err is empty, and as unknown when it is
+	// not (see Trust). Denied means the credential may not see every
+	// image, so "none of that name" is not proof that there is none.
+	Confidence Confidence
+	// Reason names what failed when Confidence is unknown or denied; Err
+	// then carries the same sentence for callers that read only Err.
+	Reason string
 	// Approval is the status of SHA256's image record, as the caller keeps
 	// them: "approved", "planned" or "rejected", and "" when there is no
 	// record. Read only when Snapshot.RequireApprovedImages is set.
@@ -226,9 +234,23 @@ func resolveImages(env envmanifest.Environment, instances []Instance, world Snap
 		switch {
 		case !ok:
 			report(fmt.Sprintf("resource %q: image %q was not looked up", in.Resource, q.Name))
+			in.ImageInput = input
+			in.ImageGap = Gap{Scope: ImageScope(q), Confidence: ConfidenceUnknown, Source: SourceProvider, Reason: "it was not looked up"}
+			continue
+		case !ans.Trust().Trusted():
+			// Not "there is none": the listing could not say. The input it
+			// would fill stays blank, and that blank is never compared.
+			report(fmt.Sprintf("resource %q: image %q could not be looked up: %s", in.Resource, q.Name, ans.Why()))
+			in.ImageInput = input
+			in.ImageGap = Gap{Scope: ImageScope(q), Confidence: ans.Trust(), Source: SourceProvider, Reason: ans.Why()}
 			continue
 		case ans.Err != "":
+			// A real answer (none or several of that name). A machine built
+			// from it still has the input it was built with; a blank one is
+			// not a change to compare.
 			report(fmt.Sprintf("resource %q: image %q: %s", in.Resource, q.Name, ans.Err))
+			in.ImageInput = input
+			in.ImageGap = Gap{Scope: ImageScope(q), Confidence: ConfidenceObserved, Source: SourceProvider, Reason: ans.Err}
 			continue
 		}
 		_, digest := envmanifest.SplitImage(image)
