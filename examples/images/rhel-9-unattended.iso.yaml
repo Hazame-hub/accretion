@@ -1,0 +1,30 @@
+# A RHEL 9 DVD remastered to install unattended: boot it (BIOS or UEFI) and
+# it wipes vda only, installs, and reboots into the installed system.
+#
+#   accrete build -f examples/images/rhel-9-unattended.iso.yaml
+#
+# The DVD sits behind a Red Hat login: download it once onto the builder and
+# pin its SHA-256 (sha256sum rhel-9.6-x86_64-dvd.iso). Rocky, Alma, CentOS
+# Stream and Fedora DVDs work the same way, from a url instead of a path.
+apiVersion: accretion/v1alpha1
+kind: ImageBuild
+metadata:
+  name: rhel-9-unattended
+  description: RHEL 9.6, one disk, ops user with sudo, guest agent
+spec:
+  format: iso
+  source:
+    path: /srv/iso/rhel-9.6-x86_64-dvd.iso
+    sha256: 0000000000000000000000000000000000000000000000000000000000000000 # replace with the DVD's
+  iso:
+    kernel_args: [inst.text]
+    install:
+      disk: vda
+      finish: reboot
+      guest_agent: true
+      timezone: Etc/UTC
+      packages: ["@container-tools", tmux]
+      users:
+        - name: ops
+          sudo: true
+          ssh_keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourKey ops@example"]

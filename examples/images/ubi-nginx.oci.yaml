@@ -1,0 +1,21 @@
+# An nginx container image on Red Hat's UBI 9, pushed to the lab registry
+# with the builder's own login (podman login registry.lab:5000 first).
+#
+#   accrete build -f examples/images/ubi-nginx.oci.yaml
+apiVersion: accretion/v1alpha1
+kind: ImageBuild
+metadata:
+  name: ubi-nginx
+spec:
+  format: oci
+  source:
+    image: registry.access.redhat.com/ubi9/ubi:9.6
+  container:
+    tag: registry.lab:5000/ubi-nginx:1.0
+    packages: [nginx]
+    files:
+      - path: /etc/nginx/conf.d/app.conf
+        content: "server { listen 8080; root /usr/share/nginx/html; }\n"
+    expose: [8080]
+    cmd: [nginx, -g, "daemon off;"]
+    push: true

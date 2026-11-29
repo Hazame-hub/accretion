@@ -57,6 +57,7 @@ Usage:
   accrete import --from-terraform STATE --provider TYPE --endpoint URL --token-env VAR [...]
   accrete export (--terraform | --retire --terraform-state PATH) -f env.yaml [...]
   accrete image fedora-coreos [--stream stable] [--storage local]
+  accrete build  -f image.yaml [--out DIR] [--script]
   accrete bundle -f install.yaml [-o DIR]
   accrete pxe    -f install.yaml [-o DIR]
 
@@ -90,6 +91,10 @@ paths to grant it on and how, and checks what the token has there now
 
 image fedora-coreos prints the inputs that pin image-proxmox-vm to the
 current Fedora CoreOS image; apply fetches and uploads it itself.
+
+build makes a custom image from an ImageBuild recipe on this machine: a
+RHEL-family installer ISO with its kickstart embedded, a customised qcow2
+cloud image, or an OCI container image (accrete build -h).
 
 init --from-cluster writes a manifest and a state for the machines the
 provider already runs, then plans them (accrete init -h).
@@ -133,6 +138,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	if len(args) > 0 && args[0] == "image" {
 		return runImage(ctx, args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "build" {
+		return runBuild(ctx, args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "bundle" {
 		return runBundle(args[1:], stdout, stderr)
