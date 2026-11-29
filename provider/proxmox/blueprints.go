@@ -112,6 +112,21 @@ func Blueprints() []plan.Blueprint {
 					Observes: "boot_disk_gib",
 				},
 				{
+					Name:    "data_disks",
+					Type:    "string",
+					Default: "",
+					Label:   "Extra disks (GiB)",
+					Help:    "Empty disks added as scsi1, scsi2… before the first boot, e.g. 50,200. Empty for none. The guest formats and mounts them.",
+				},
+				{
+					Name:     "data_disk_storage",
+					Type:     "string",
+					Default:  "local-lvm",
+					Label:    "Extra disk storage",
+					Help:     "Where the extra disks are created",
+					Selector: "image_storage",
+				},
+				{
 					Name:    "net0",
 					Type:    "string",
 					Default: "virtio,bridge=vmbr0",
@@ -595,6 +610,21 @@ func Blueprints() []plan.Blueprint {
 					InPlace:  true,
 					GrowOnly: true,
 					Observes: "boot_disk_gib",
+				},
+				{
+					Name:    "data_disks",
+					Type:    "string",
+					Default: "",
+					Label:   "Extra disks (GiB)",
+					Help:    "Empty disks added as scsi1, scsi2… beside the install disk, e.g. 50,200. Empty for none. A kickstart that names one disk installs on scsi0 only.",
+				},
+				{
+					Name:     "data_disk_storage",
+					Type:     "string",
+					Default:  "local-lvm",
+					Label:    "Extra disk storage",
+					Help:     "Where the extra disks are created",
+					Selector: "image_storage",
 				},
 				{
 					Name:     "cores",

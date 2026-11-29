@@ -57,6 +57,12 @@ func Recipe(blueprint string, inputs map[string]any) (provider.Recipe, error) {
 		}
 		return n, nil
 	}
+	// Extra disks are added by Sybil's run (its vm_add_disks step); accrete
+	// does not add them yet. Refused rather than ignored, so an apply never
+	// reports a machine built without the disks its manifest asked for.
+	if (blueprint == BuildableBlueprint || blueprint == ISOBlueprint) && str("data_disks", "") != "" {
+		return provider.Recipe{}, fmt.Errorf("input data_disks: accrete apply does not add extra disks yet; build this machine from Sybil, or leave data_disks empty")
+	}
 	if blueprint == InstallBlueprint {
 		return installRecipe(inputs, str, num)
 	}
