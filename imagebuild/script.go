@@ -48,32 +48,58 @@ func Script(r Recipe) (string, error) {
 	return w.b.String(), nil
 }
 
-// Kickstart is the kickstart an iso recipe embeds: its own, or the one
-// rendered from its install section.
+// Kickstart is the answer file an iso recipe embeds: for the redhat family
+// its kickstart (its own, or the one rendered from its install section), for
+// debian the preseed, for ubuntu the autoinstall user-data. The name is
+// kept from when only kickstarts were built.
 func Kickstart(r Recipe) (string, error) {
+	answer, _, err := InstallFiles(r)
+	return answer, err
+}
+
+// InstallFiles is what an iso recipe puts on the ISO: the answer file and,
+// for debian and ubuntu, the post-install script that makes the profile's
+// users and files (empty when there is nothing for it to do).
+func InstallFiles(r Recipe) (answer, post string, err error) {
 	if r.Spec.ISO == nil {
-		return "", fmt.Errorf("imagebuild: %s is not an iso recipe", r.Metadata.Name)
+		return "", "", fmt.Errorf("imagebuild: %s is not an iso recipe", r.Metadata.Name)
 	}
-	if r.Spec.ISO.Kickstart != "" {
-		ks := r.Spec.ISO.Kickstart
+	iso := r.Spec.ISO
+	if iso.Kickstart != "" {
+		ks := iso.Kickstart
 		if !strings.HasSuffix(ks, "\n") {
 			ks += "\n"
 		}
-		return ks, nil
+		return ks, "", nil
 	}
-	in := r.Spec.ISO.Install
+	in := iso.Install
 	finish := in.Finish
 	if finish == "" {
 		finish = "reboot"
 	}
 	profile := in.Profile
-	return bootstrap.RenderInstallerKickstart(bootstrap.InstallerKickstart{
+	opts := bootstrap.InstallerKickstart{
 		Hostname:   in.Hostname,
 		Disk:       in.Disk,
 		Finish:     finish,
 		GuestAgent: in.GuestAgent,
 		Header:     fmt.Sprintf("Written by accrete for the installer image %s (recipe %s).", r.Metadata.Name, r.Digest()[:12]),
-	}, &profile)
+	}
+	switch iso.family() {
+	case FamilyDebian, FamilyUbuntu:
+		post, err = bootstrap.InstallerPostScript(&profile)
+		if err != nil {
+			return "", "", err
+		}
+		if iso.family() == FamilyDebian {
+			answer, err = bootstrap.RenderPreseed(opts, &profile, post != "")
+		} else {
+			answer, err = bootstrap.RenderAutoinstall(opts, &profile, post != "")
+		}
+		return answer, post, err
+	}
+	answer, err = bootstrap.RenderInstallerKickstart(opts, &profile)
+	return answer, "", err
 }
 
 // Containerfile is the file an oci recipe builds with. Files are copied from
@@ -191,7 +217,11 @@ func (w *script) header() {
 	switch r.Spec.Format {
 	case FormatISO:
 		w.need()
-		w.line(`need mkksiso lorax; need xorriso xorriso`)
+		if r.Spec.ISO.family() == FamilyRedHat {
+			w.line(`need mkksiso lorax; need xorriso xorriso`)
+		} else {
+			w.line(`need xorriso xorriso; need sed sed`)
+		}
 	case FormatQCOW2:
 		w.need()
 		w.line(`need virt-customize guestfs-tools; need virt-sysprep guestfs-tools; need qemu-img qemu-img`)
@@ -248,6 +278,9 @@ func (w *script) fetch() {
 }
 
 func (w *script) iso() error {
+	if w.r.Spec.ISO.family() != FamilyRedHat {
+		return w.debianISO()
+	}
 	ks, err := Kickstart(w.r)
 	if err != nil {
 		return err
@@ -480,4 +513,89 @@ func ShellCommand(script string) (string, error) {
 		return "", fmt.Errorf("imagebuild: the build script is %d bytes once wrapped, over %d: embed smaller files", b.Len(), MaxShellCommand)
 	}
 	return b.String(), nil
+}
+
+// debianISO remasters a Debian or Ubuntu installer with xorriso: the answer
+// file (and the post-install script) added to the ISO, the boot menus told
+// to use it with no question asked, and the original El Torito boot records
+// replayed, so the result boots BIOS and UEFI like the source did.
+func (w *script) debianISO() error {
+	answer, post, err := InstallFiles(w.r)
+	if err != nil {
+		return err
+	}
+	fam := w.r.Spec.ISO.family()
+	extra := strings.Join(w.r.Spec.ISO.KernelArgs, " ")
+	w.fetch()
+	w.line(`X="$WORK/iso"`)
+	w.line(`rm -rf "$X"; mkdir -p "$X"`)
+	maps := ""
+	var answerName, answerISO, args, kernel string
+	if fam == FamilyDebian {
+		answerName, answerISO = "preseed.cfg", "/preseed.cfg"
+		args = "auto=true priority=critical preseed/file=/cdrom/preseed.cfg"
+		// The installer's kernel: install.amd, install.a64 and their gtk/ variants.
+		kernel = `/install\.[a-z0-9]+/(gtk/)?vmlinuz`
+		w.line(`step "writing the preseed"`)
+	} else {
+		answerName, answerISO = "user-data", "/nocloud/user-data"
+		// The ; is escaped for GRUB, which would end the command there.
+		args = `autoinstall ds=nocloud\\;s=/cdrom/nocloud/`
+		kernel = `/casper/(hwe-)?vmlinuz`
+		w.line(`step "writing the autoinstall seed"`)
+		w.line(`: > "$X/meta-data"`)
+		maps += ` -map "$X/meta-data" /nocloud/meta-data`
+	}
+	if extra != "" {
+		args += " " + extra
+	}
+	w.blob(fmt.Sprintf(`"$X/%s"`, answerName), []byte(answer))
+	maps += fmt.Sprintf(` -map "$X/%s" %s`, answerName, answerISO)
+	if post != "" {
+		postISO := bootstrap.PreseedPostScriptPath
+		if fam == FamilyUbuntu {
+			postISO = bootstrap.AutoinstallPostScriptPath
+		}
+		w.blob(`"$X/accrete-post.sh"`, []byte(post))
+		maps += fmt.Sprintf(` -map "$X/accrete-post.sh" %s`, postISO)
+	}
+	w.line(`step "reading the boot menus"`)
+	w.line(`mkdir -p "$X/menus"`)
+	// Whichever of the two the ISO has: GRUB (UEFI, and BIOS on Ubuntu) and
+	// isolinux (BIOS on Debian).
+	w.line(`for d in /boot/grub /isolinux; do xorriso -osirrox on -indev "$SRC" -extract "$d" "$X/menus$d" >/dev/null 2>&1 || true; done`)
+	w.line(`CFGS=$(cd "$X/menus" && find . -name '*.cfg' -type f | sed 's|^\.||' | sort)`)
+	w.line(`[ -n "$CFGS" ] || fail "no boot menu found in $SRC: is it a %s installer ISO?"`, fam)
+	w.line(`ARGS=%s`, shellQuote(args))
+	w.line(`KERNEL=%s`, shellQuote(kernel))
+	w.line(`changed=0; MAPS=""`)
+	w.line(`for c in $CFGS; do`)
+	w.line(`  f="$X/menus$c"`)
+	// The installer's kernel lines (GRUB's linux, isolinux's append) get the arguments, before "---" when the
+	// line has one (what follows it is for the installed system).
+	w.line(`  n=$(grep -cE "^[[:space:]]*linux(efi)?[[:space:]].*$KERNEL|^[[:space:]]*append[[:space:]].*initrd=/install" "$f" || true)`)
+	w.line(`  if [ "$n" -gt 0 ]; then`)
+	w.line(`    sed -E -i "/^[[:space:]]*linux(efi)?[[:space:]].*${KERNEL//\//\\/}|^[[:space:]]*append[[:space:]].*initrd=\/install/{ / ---/ s| ---| $ARGS ---|; / ---/! s|\$| $ARGS|; }" "$f"`)
+	w.line(`    changed=$((changed + n))`)
+	w.line(`  fi`)
+	// No menu waits for a key: GRUB boots its first entry, isolinux too.
+	w.line(`  case "$c" in`)
+	w.line(`    */grub.cfg) if grep -q '^set timeout=' "$f"; then sed -i 's/^set timeout=.*/set timeout=3/' "$f"; else sed -i '1i set timeout=3' "$f"; fi; sed -i '1i set default=0' "$f" ;;`)
+	w.line(`    */isolinux.cfg) sed -i -E 's/^timeout[[:space:]]+[0-9]+/timeout 30/; s/^prompt[[:space:]]+1/prompt 0/' "$f" ;;`)
+	w.line(`  esac`)
+	w.line(`  MAPS+=" -map $f $c"`)
+	w.line(`done`)
+	w.line(`[ "$changed" -gt 0 ] || fail "no installer boot entry found in $SRC: it does not look like a %s installer ISO"`, fam)
+	w.line(`step "$changed boot entries now install unattended"`)
+	w.line(`ART="$OUT/$NAME.iso"`)
+	w.line(`rm -f "$ART" "$ART.part"`)
+	w.line(`step "writing the ISO with xorriso, the source's boot records replayed"`)
+	w.line(`# shellcheck disable=SC2086`)
+	w.line(`xorriso -indev "$SRC" -outdev "$ART.part"%s $MAPS -boot_image any replay`, maps)
+	w.line(`mv "$ART.part" "$ART"`)
+	w.line(`cp "$X/%s" "$OUT/$NAME.%s"`, answerName, map[string]string{FamilyDebian: "preseed.cfg", FamilyUbuntu: "user-data"}[fam])
+	w.line(`TOOL="xorriso $(pkgver xorriso)"`)
+	w.line(`IMAGE_ID=""; BASE_DIGEST="sha256:$WANT"; PUSHED=""`)
+	w.result()
+	return nil
 }

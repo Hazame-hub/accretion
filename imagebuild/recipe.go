@@ -92,13 +92,27 @@ type Source struct {
 	Image  string `json:"image,omitempty" yaml:"image,omitempty"`
 }
 
-// ISO is a RHEL-family installer (RHEL, Rocky, AlmaLinux, CentOS Stream,
-// Fedora) remastered with a kickstart embedded: it installs unattended when
-// it boots, BIOS or UEFI, with no boot option typed.
+// The installer families an iso recipe can remaster.
+const (
+	// FamilyRedHat is RHEL, Rocky, AlmaLinux, CentOS Stream and Fedora:
+	// a kickstart, embedded with mkksiso (lorax).
+	FamilyRedHat = "redhat"
+	// FamilyDebian is the Debian installer (debian-installer): a preseed.
+	FamilyDebian = "debian"
+	// FamilyUbuntu is the Ubuntu live server installer (subiquity, 20.04
+	// and later): an autoinstall, as a NoCloud seed.
+	FamilyUbuntu = "ubuntu"
+)
+
+// ISO is an installer ISO remastered to install unattended when it boots,
+// BIOS or UEFI, with no boot option typed.
 //
-// The kickstart is Kickstart verbatim, or rendered from Install. One of the
-// two is set.
+// Family says which installer it is (redhat when empty). For redhat the
+// answer file is Kickstart verbatim, or rendered from Install; for debian
+// (a preseed) and ubuntu (an autoinstall) it is rendered from Install, so one
+// install section means the same machine on any of them.
 type ISO struct {
+	Family    string   `json:"family,omitempty" yaml:"family,omitempty"`
 	Kickstart string   `json:"kickstart,omitempty" yaml:"kickstart,omitempty"`
 	Install   *Install `json:"install,omitempty" yaml:"install,omitempty"`
 	// KernelArgs are added to every boot entry, after inst.ks (for example
@@ -287,7 +301,27 @@ func (s Source) validateFile() error {
 	return nil
 }
 
+// family is the recipe's installer family, redhat when unset.
+func (i ISO) family() string {
+	if i.Family == "" {
+		return FamilyRedHat
+	}
+	return i.Family
+}
+
 func (i ISO) validate() error {
+	switch i.Family {
+	case "", FamilyRedHat:
+	case FamilyDebian, FamilyUbuntu:
+		if i.Kickstart != "" {
+			return fmt.Errorf("imagebuild: spec.iso.kickstart is for the redhat family; a %s install is written from spec.iso.install", i.Family)
+		}
+		if i.Install == nil {
+			return fmt.Errorf("imagebuild: a %s iso needs spec.iso.install", i.Family)
+		}
+	default:
+		return fmt.Errorf("imagebuild: spec.iso.family %q is not redhat, debian or ubuntu", i.Family)
+	}
 	switch {
 	case i.Kickstart != "" && i.Install != nil:
 		return errors.New("imagebuild: set spec.iso.kickstart or spec.iso.install, not both")
@@ -300,8 +334,20 @@ func (i ISO) validate() error {
 		if !kernelArg.MatchString(a) {
 			return fmt.Errorf("imagebuild: spec.iso.kernel_args[%d] %q is not a kernel argument", n, a)
 		}
-		if strings.HasPrefix(a, "inst.ks=") || strings.HasPrefix(a, "inst.stage2=") {
-			return fmt.Errorf("imagebuild: spec.iso.kernel_args[%d]: %s is set by the build itself", n, strings.SplitN(a, "=", 2)[0])
+		own := []string{"inst.ks=", "inst.stage2="}
+		switch i.family() {
+		case FamilyDebian:
+			own = []string{"preseed/file=", "file=", "auto=", "priority="}
+		case FamilyUbuntu:
+			own = []string{"autoinstall", "ds="}
+		}
+		for _, own := range own {
+			if strings.HasPrefix(a, own) {
+				return fmt.Errorf("imagebuild: spec.iso.kernel_args[%d]: %s is set by the build itself", n, strings.TrimSuffix(own, "="))
+			}
+		}
+		if a == "---" {
+			return fmt.Errorf("imagebuild: spec.iso.kernel_args[%d]: --- separates the installer's arguments from the installed system's and is placed by the build", n)
 		}
 	}
 	if i.Install == nil {
@@ -317,6 +363,13 @@ func (i ISO) validate() error {
 		return fmt.Errorf("imagebuild: spec.iso.install.finish %q is not reboot or poweroff", in.Finish)
 	case len(in.Run) > 0:
 		return errors.New("imagebuild: spec.iso.install.run is not supported: its commands would run in the installer, not on the installed machine; use files")
+	}
+	if i.family() != FamilyRedHat {
+		for n, p := range in.Packages {
+			if strings.HasPrefix(p, "@") {
+				return fmt.Errorf("imagebuild: spec.iso.install.packages[%d] %q is a kickstart group; a %s install takes package names", n, p, i.family())
+			}
+		}
 	}
 	// A kickstart's %packages also takes groups and environments (@group,
 	// @^environment), which a cloud-init profile does not.
