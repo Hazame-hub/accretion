@@ -455,7 +455,7 @@ func printPlan(w io.Writer, p apiPlan) {
 		if g.Source != "" {
 			src = " from " + g.Source
 		}
-		fmt.Fprintf(w, "  %s: %s%s: %s\n", g.Confidence, g.Scope, src, g.Reason)
+		_, _ = fmt.Fprintf(w, "  %s: %s%s: %s\n", g.Confidence, g.Scope, src, g.Reason)
 	}
 	for _, msg := range p.Notes {
 		fmt.Fprintf(w, "  accrete: %s\n", msg)
