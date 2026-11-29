@@ -572,6 +572,12 @@ func Blueprints() []plan.Blueprint {
 					Help:     "Volume id of the ISO to boot, e.g. local:iso/agent.x86_64.iso — upload it to an iso-content storage first.",
 				},
 				{
+					Name:  "iso_sha256",
+					Type:  "string",
+					Label: "Installer ISO SHA-256",
+					Help:  "The ISO's sha256, as hex, when it is known: a Sybil image build's, or the publisher's. Recorded as what the machine was built from, so the machine links to the image; it is not checked against the storage.",
+				},
+				{
 					Name:     "disk_storage",
 					Type:     "string",
 					Required: true,
