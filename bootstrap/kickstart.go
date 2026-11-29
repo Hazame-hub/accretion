@@ -45,8 +45,49 @@ func RenderKickstart(in Install, p *Profile) (string, error) {
 	if !hostLabel.MatchString(in.Hostname) {
 		return "", fmt.Errorf("kickstart: hostname %q is not a DNS label", in.Hostname)
 	}
-	if !diskName.MatchString(in.Disk) {
-		return "", fmt.Errorf("kickstart: disk %q is not a device name", in.Disk)
+	return RenderInstallerKickstart(InstallerKickstart{
+		Hostname:   in.Hostname,
+		Disk:       in.Disk,
+		Finish:     "poweroff",
+		GuestAgent: true,
+		Header:     fmt.Sprintf("Written by accrete for %s. It is rendered from the manifest: edit that, not this.", in.Hostname),
+	}, p)
+}
+
+// InstallerKickstart is what RenderInstallerKickstart varies: RenderKickstart
+// fixes it for a machine accrete installs and accepts, and an installer ISO
+// built for many machines (package imagebuild) leaves the hostname to DHCP
+// and reboots into the installed system.
+type InstallerKickstart struct {
+	// Hostname, when empty, is left to DHCP.
+	Hostname string
+	// Disk is the only disk partitioned; every other is ignored.
+	Disk string
+	// Finish is poweroff or reboot.
+	Finish string
+	// GuestAgent installs and enables qemu-guest-agent.
+	GuestAgent bool
+	// Header is the comment on the first line.
+	Header string
+}
+
+// RenderInstallerKickstart writes an unattended RHEL-family kickstart that
+// installs from the disc it booted: text mode, DHCP, root locked, only
+// o.Disk partitioned, the minimal environment plus the profile's packages,
+// and o.Finish at the end. A profile field it cannot honour is refused by
+// name rather than dropped (see RenderKickstart).
+func RenderInstallerKickstart(o InstallerKickstart, p *Profile) (string, error) {
+	if o.Hostname != "" && !hostLabel.MatchString(o.Hostname) {
+		return "", fmt.Errorf("kickstart: hostname %q is not a DNS label", o.Hostname)
+	}
+	if !diskName.MatchString(o.Disk) {
+		return "", fmt.Errorf("kickstart: disk %q is not a device name", o.Disk)
+	}
+	if o.Finish != "poweroff" && o.Finish != "reboot" {
+		return "", fmt.Errorf("kickstart: finish %q is not poweroff or reboot", o.Finish)
+	}
+	if strings.ContainsAny(o.Header, "\r\n") {
+		return "", errors.New("kickstart: the header holds a line break")
 	}
 	if p == nil {
 		p = &Profile{}
@@ -61,24 +102,34 @@ func RenderKickstart(in Install, p *Profile) (string, error) {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
-	line("# Written by accrete for %s. It is rendered from the manifest: edit that, not this.", in.Hostname)
+	if o.Header != "" {
+		line("# %s", o.Header)
+	}
 	line("text")
 	line("cdrom")
 	line("lang en_US.UTF-8")
 	line("keyboard us")
 	line("timezone %s --utc", tz)
-	line("network --bootproto=dhcp --device=link --activate --hostname=%s", in.Hostname)
+	if o.Hostname != "" {
+		line("network --bootproto=dhcp --device=link --activate --hostname=%s", o.Hostname)
+	} else {
+		line("network --bootproto=dhcp --device=link --activate")
+	}
 	line("rootpw --lock")
 	line("selinux --enforcing")
 	line("firewall --enabled --service=ssh")
 	line("skipx")
 	line("firstboot --disable")
-	line("ignoredisk --only-use=%s", in.Disk)
+	line("ignoredisk --only-use=%s", o.Disk)
 	line("zerombr")
-	line("clearpart --all --initlabel --drives=%s", in.Disk)
+	line("clearpart --all --initlabel --drives=%s", o.Disk)
 	line("autopart")
-	line("bootloader --boot-drive=%s", in.Disk)
-	line("services --enabled=qemu-guest-agent,sshd")
+	line("bootloader --boot-drive=%s", o.Disk)
+	if o.GuestAgent {
+		line("services --enabled=qemu-guest-agent,sshd")
+	} else {
+		line("services --enabled=sshd")
+	}
 	for i, u := range p.Users {
 		opts := ""
 		if u.Shell != "" {
@@ -100,8 +151,11 @@ func RenderKickstart(in Install, p *Profile) (string, error) {
 	line("")
 	line("%%packages")
 	line("@^minimal-environment")
-	line("qemu-guest-agent")
-	have := map[string]bool{"qemu-guest-agent": true}
+	have := map[string]bool{}
+	if o.GuestAgent {
+		line("qemu-guest-agent")
+		have["qemu-guest-agent"] = true
+	}
 	for _, pkg := range p.Packages {
 		if !have[pkg] {
 			line("%s", pkg)
@@ -150,7 +204,7 @@ func RenderKickstart(in Install, p *Profile) (string, error) {
 		line("%%end")
 	}
 	line("")
-	line("poweroff")
+	line("%s", o.Finish)
 	return b.String(), nil
 }
 
