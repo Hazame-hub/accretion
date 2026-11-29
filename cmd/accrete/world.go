@@ -112,6 +112,9 @@ func (w *fileWorld) Read() plan.Snapshot {
 	if snap.Verdicts == nil {
 		snap.Verdicts = map[uuid.UUID]string{}
 	}
+	if w.now != nil {
+		snap.ReadAt = w.now()
+	}
 	if g := w.env.Spec.Group; g != "" {
 		if members, ok := w.state.Groups[g]; ok {
 			snap.GroupExists = true
@@ -131,7 +134,7 @@ func (w *fileWorld) Read() plan.Snapshot {
 		if snap.Images == nil {
 			snap.Images = map[plan.ImageQuery]plan.ImageAnswer{}
 		}
-		snap.Images[q] = plan.ImageAnswer{Err: notRead}
+		snap.Images[q] = plan.ImageAnswer{Err: notRead, Confidence: plan.ConfidenceUnknown, Reason: notRead}
 	}
 	firewalled := map[string]bool{}
 	powered := false

@@ -41,6 +41,9 @@ type ObservedMachine struct {
 	// when it was not reported.
 	State string
 	At    time.Time
+	// Source is where the observation came from (SourceProvider,
+	// SourceAgent, ...), empty when the embedder did not say.
+	Source string
 }
 
 // ObservedFromProvider reads an asset's stored provider observation into the

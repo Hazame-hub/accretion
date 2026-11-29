@@ -24,6 +24,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hazame-hub/accretion/bootstrap"
@@ -161,6 +162,15 @@ type Snapshot struct {
 	// absent from it was not read; FirewallErrors then says why, when known.
 	Firewalls      map[uuid.UUID]ObservedFirewall
 	FirewallErrors map[uuid.UUID]string
+	// Gaps are the facts above that were not observed: a read that failed,
+	// one the credential could not fully see, one older than its freshness
+	// bound. See Gap. A fact with no gap and no error string was observed.
+	// The error strings above stay: an embedder that only sets those is read
+	// as if each had a gap of confidence unknown.
+	Gaps []Gap
+	// ReadAt is when the snapshot was read, so a stale fact's line can say
+	// how old it is. Zero leaves the line with the fact's own time.
+	ReadAt time.Time
 }
 
 // Entry is one instance's line in the plan.
@@ -170,6 +180,11 @@ type Entry struct {
 	Action   Action `json:"action"`
 	// Reason says why, in a sentence, for every action but create.
 	Reason string `json:"reason,omitempty"`
+	// Confidence is how far the facts this line compared can be trusted:
+	// empty when all were observed, stale when one was old (Reason says how
+	// old), unknown or denied when one could not be read, which is then why
+	// the line is unknown.
+	Confidence Confidence `json:"confidence,omitempty"`
 	// Blueprint and Inputs are what a create would run: the blueprint id and
 	// the instance's expanded inputs. Set for declared instances only.
 	Blueprint string         `json:"blueprint,omitempty"`
@@ -258,6 +273,10 @@ type Plan struct {
 	// before approving, such as a cluster this apply would overcommit. They
 	// never stop an apply.
 	Warnings []string `json:"warnings,omitempty"`
+	// Gaps are the facts this plan could not read as observed, each with
+	// its source, its reason and when it was last read. A line that needed
+	// one is unknown, never change.
+	Gaps []Gap `json:"gaps,omitempty"`
 }
 
 // Empty is a plan with no entries yet. Entries is an empty list rather than
@@ -315,6 +334,12 @@ type Instance struct {
 	// node input is then unset, so nothing that needs the node (its image,
 	// its input check) is tried: the placement error already says why.
 	Unplaced bool
+	// ImageInput is the input the instance's image should have filled when
+	// its lookup did not resolve, and ImageGap why. That input is then blank
+	// because of a failed read, not because the manifest says so, and it is
+	// never compared with what the machine was built from.
+	ImageInput string
+	ImageGap   Gap
 }
 
 // Expand turns each resource into Count instances, substituting the instance
@@ -526,13 +551,22 @@ func Build(env envmanifest.Environment, w World) Plan {
 		case realized:
 			describe(&entry, r, world)
 			entry.Action, entry.Reason = classify(r, entry.Verdict, world)
+			// The one guard (world-fact-confidence D5, D6): a fact this line
+			// would compare that could not be read makes the line unknown,
+			// with that read's reason, before anything is compared.
+			if g, untrusted := untrustedFact(in, entry, world); untrusted && entry.Action != ActionUnknown {
+				entry.Action = ActionUnknown
+				entry.Confidence = g.Confidence
+				entry.Reason = g.Reason
+				break
+			}
 			// Rejected, and declared differently from what it was built from:
 			// most likely a change in place that was applied and judged
 			// before the provider caught up, or one that did not take. The
 			// diff is what an apply can act on — its re-evaluation decides
 			// — where a rejection with no diff needs a person.
 			if entry.Action == ActionChange && entry.Verdict == AcceptanceRejected && r.IntentInputs != nil {
-				if diff := diffInputs(r.IntentInputs, entry.Inputs); len(diff) > 0 {
+				if diff := diffInputs(comparable(r.IntentInputs, in), comparable(entry.Inputs, in)); len(diff) > 0 {
 					entry.Diff = diff
 					entry.Reason = "rejected by acceptance, and built from different inputs than the manifest now declares"
 				}
@@ -545,7 +579,7 @@ func Build(env envmanifest.Environment, w World) Plan {
 			if entry.Action == ActionNoOp {
 				if r.IntentInputs == nil {
 					uncompared = true
-				} else if diff := diffInputs(r.IntentInputs, entry.Inputs); len(diff) > 0 {
+				} else if diff := diffInputs(comparable(r.IntentInputs, in), comparable(entry.Inputs, in)); len(diff) > 0 {
 					// Only an accepted machine gets this far, so the only
 					// thing wrong with it is that the manifest changed.
 					entry.Action = ActionChange
@@ -564,6 +598,12 @@ func Build(env envmanifest.Environment, w World) Plan {
 					entry.Diff = driftDiff(drift, alsoSet)
 					entry.Drift = true
 				}
+			}
+			// A stale observation is still compared, and the line says how
+			// old it is.
+			if g, stale := staleFact(entry, world); stale {
+				entry.Confidence = ConfidenceStale
+				entry.Reason += ageNote(g, world)
 			}
 		case inFlight:
 			// Not create: a second run for the same instance is a second
@@ -658,6 +698,7 @@ func Build(env envmanifest.Environment, w World) Plan {
 	plan.Limits = append(plan.Limits, fwLimits...)
 	// Last: it reads what every entry and network was decided to be.
 	checkNetworkAccess(env, &plan, world)
+	plan.Gaps = planGaps(world)
 	return plan
 }
 
