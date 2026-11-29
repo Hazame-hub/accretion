@@ -328,7 +328,7 @@ func (i ISO) validate() error {
 	if err := rest.Validate(); err != nil {
 		return err
 	}
-	return noSecrets(in.Profile.Files)
+	return noSecrets(in.Files)
 }
 
 func noSecrets(files []bootstrap.File) error {

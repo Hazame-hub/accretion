@@ -458,3 +458,26 @@ func sortedKeys(m map[string]string) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// MaxShellCommand bounds ShellCommand's output: a remote shell receives the
+// command as one argument, and Linux caps one argument at 128 KiB.
+const MaxShellCommand = 120 * 1024
+
+// ShellCommand wraps a build script into one POSIX sh command that runs it
+// with bash: how a script reaches a builder through an agent or SSH, which
+// run commands with sh -c. The script travels base64, so sh never parses it.
+func ShellCommand(script string) (string, error) {
+	var b strings.Builder
+	b.WriteString("set -e\n")
+	b.WriteString("command -v bash >/dev/null 2>&1 || { echo 'accrete-build: this machine has no bash' >&2; exit 3; }\n")
+	b.WriteString("f=$(mktemp \"${TMPDIR:-/tmp}/accrete-build.XXXXXX\")\n")
+	b.WriteString("trap 'rm -f \"$f\"' EXIT\n")
+	b.WriteString("base64 -d > \"$f\" <<'ACCRETE_SCRIPT'\n")
+	b.WriteString(wrap(base64.StdEncoding.EncodeToString([]byte(script)), 76))
+	b.WriteString("\nACCRETE_SCRIPT\n")
+	b.WriteString("bash \"$f\"\n")
+	if b.Len() > MaxShellCommand {
+		return "", fmt.Errorf("imagebuild: the build script is %d bytes once wrapped, over %d: embed smaller files", b.Len(), MaxShellCommand)
+	}
+	return b.String(), nil
+}

@@ -420,3 +420,36 @@ func TestExamplesParse(t *testing.T) {
 		}
 	}
 }
+
+func TestShellCommandRunsUnderSh(t *testing.T) {
+	needBash(t)
+	r, _ := Parse([]byte(ociRecipe))
+	r.Spec.Container.Builder = "podman"
+	s, _ := Script(r)
+	cmd, err := ShellCommand(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, logf := stubs(t, "podman")
+	root := t.TempDir()
+	c := exec.Command("sh", "-c", cmd)
+	c.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LOG=" + logf, "ACCRETE_BUILD_ROOT=" + root, "HOME=" + root, "TMPDIR=" + root}
+	out, err := c.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := ParseResult(string(out), r.Digest()); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(root, "accrete-build.*")); len(left) != 0 {
+		t.Errorf("the script file was left behind: %v", left)
+	}
+	// A failing build keeps its exit status through the wrapper.
+	bad, _ := ShellCommand("exit 7\n")
+	if err := exec.Command("sh", "-c", bad).Run(); err == nil || err.(*exec.ExitError).ExitCode() != 7 {
+		t.Errorf("exit status lost: %v", err)
+	}
+	if _, err := ShellCommand(strings.Repeat("x", MaxShellCommand)); err == nil {
+		t.Error("an oversized script was wrapped")
+	}
+}
