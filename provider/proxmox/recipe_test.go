@@ -226,3 +226,28 @@ func TestRecipeCarriesThePool(t *testing.T) {
 		t.Errorf("bad pool name: %v", err)
 	}
 }
+
+// Hardware Sybil's run sets and accrete apply does not is refused, never
+// dropped; left at its default it builds as before.
+func TestRecipeRefusesHardwareItDoesNotSetYet(t *testing.T) {
+	base := map[string]any{"pve_node": "pve", "template_vmid": "103", "hostname": "web-01"}
+	if _, err := Recipe(BuildableBlueprint, base); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]any{"sockets": "2", "boot_disk_storage": "fast", "balloon_mb": "0", "bios": "ovmf"} {
+		in := map[string]any{k: v}
+		for bk, bv := range base {
+			in[bk] = bv
+		}
+		if _, err := Recipe(BuildableBlueprint, in); err == nil || !strings.Contains(err.Error(), k) {
+			t.Fatalf("%s=%v: err = %v", k, v, err)
+		}
+	}
+	in := map[string]any{"bios": "seabios", "ostype": "l26", "sockets": "1", "numa": "0", "onboot": "0", "machine": "pc"}
+	for bk, bv := range base {
+		in[bk] = bv
+	}
+	if _, err := Recipe(BuildableBlueprint, in); err != nil {
+		t.Fatalf("defaults refused: %v", err)
+	}
+}

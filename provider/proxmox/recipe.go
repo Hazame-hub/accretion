@@ -63,6 +63,23 @@ func Recipe(blueprint string, inputs map[string]any) (provider.Recipe, error) {
 	if (blueprint == BuildableBlueprint || blueprint == ISOBlueprint) && str("data_disks", "") != "" {
 		return provider.Recipe{}, fmt.Errorf("input data_disks: accrete apply does not add extra disks yet; build this machine from Sybil, or leave data_disks empty")
 	}
+	// The hardware a create form can now set beyond the shape. Sybil's run
+	// writes it; accrete apply does not yet, so a manifest that asks for any
+	// of it is refused rather than built without it.
+	if blueprint == BuildableBlueprint || blueprint == ISOBlueprint {
+		for _, key := range []string{"boot_disk_storage", "boot_disk_options", "balloon_mb",
+			"efidisk_storage", "tpm_storage", "iso_upload"} {
+			if str(key, "") != "" {
+				return provider.Recipe{}, fmt.Errorf("input %s: accrete apply does not set it yet; build this machine from Sybil, or leave %s empty", key, key)
+			}
+		}
+		for key, def := range map[string]string{"bios": "seabios", "scsihw": "virtio-scsi-single", "ostype": "l26",
+			"machine": "pc", "sockets": "1", "numa": "0", "onboot": "0"} {
+			if v := str(key, def); v != def {
+				return provider.Recipe{}, fmt.Errorf("input %s: accrete apply builds with %s=%s only yet; build this machine from Sybil, or leave %s as %s", key, key, def, key, def)
+			}
+		}
+	}
 	if blueprint == InstallBlueprint {
 		return installRecipe(inputs, str, num)
 	}
