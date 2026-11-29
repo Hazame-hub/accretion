@@ -243,7 +243,7 @@ func TestRecipeRefusesHardwareItDoesNotSetYet(t *testing.T) {
 			t.Fatalf("%s=%v: err = %v", k, v, err)
 		}
 	}
-	in := map[string]any{"bios": "seabios", "ostype": "l26"}
+	in := map[string]any{"bios": "seabios", "ostype": "l26", "sockets": "1", "numa": "0", "onboot": "0", "machine": "pc"}
 	for bk, bv := range base {
 		in[bk] = bv
 	}

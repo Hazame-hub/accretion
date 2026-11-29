@@ -144,14 +144,14 @@ func Blueprints() []plan.Blueprint {
 				{
 					Name:    "sockets",
 					Type:    "string",
-					Default: "",
+					Default: "1",
 					Label:   "CPU sockets",
-					Help:    "The guest gets sockets × cores vCPUs. Empty: 1, or the template's.",
+					Help:    "The guest gets sockets × cores vCPUs. One socket suits almost every guest.",
 				},
 				{
 					Name:    "numa",
 					Type:    "string",
-					Default: "",
+					Default: "0",
 					Label:   "NUMA",
 					Help:    "Exposes the sockets as NUMA nodes. Only useful with two or more sockets.",
 				},
@@ -165,7 +165,7 @@ func Blueprints() []plan.Blueprint {
 				{
 					Name:    "onboot",
 					Type:    "string",
-					Default: "",
+					Default: "0",
 					Label:   "Start when the node boots",
 				},
 				{
@@ -702,7 +702,7 @@ func Blueprints() []plan.Blueprint {
 				{
 					Name:    "machine",
 					Type:    "string",
-					Default: "",
+					Default: "pc",
 					Label:   "Machine type",
 				},
 				{
@@ -721,14 +721,14 @@ func Blueprints() []plan.Blueprint {
 				{
 					Name:    "sockets",
 					Type:    "string",
-					Default: "",
+					Default: "1",
 					Label:   "CPU sockets",
-					Help:    "The guest gets sockets × cores vCPUs. Empty: 1, or the template's.",
+					Help:    "The guest gets sockets × cores vCPUs. One socket suits almost every guest.",
 				},
 				{
 					Name:    "numa",
 					Type:    "string",
-					Default: "",
+					Default: "0",
 					Label:   "NUMA",
 					Help:    "Exposes the sockets as NUMA nodes. Only useful with two or more sockets.",
 				},
@@ -742,7 +742,7 @@ func Blueprints() []plan.Blueprint {
 				{
 					Name:    "onboot",
 					Type:    "string",
-					Default: "",
+					Default: "0",
 					Label:   "Start when the node boots",
 				},
 				{
