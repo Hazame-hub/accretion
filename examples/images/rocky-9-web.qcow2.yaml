@@ -1,0 +1,26 @@
+# The Rocky Linux 9 cloud image with nginx and the guest agent baked in, and
+# no machine identity left: every machine made from it still runs cloud-init.
+#
+#   accrete build -f examples/images/rocky-9-web.qcow2.yaml
+#
+# Pin the sha256 from the publisher's CHECKSUM file for the exact file.
+apiVersion: accretion/v1alpha1
+kind: ImageBuild
+metadata:
+  name: rocky-9-web
+spec:
+  format: qcow2
+  source:
+    url: https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2
+    sha256: 0000000000000000000000000000000000000000000000000000000000000000 # replace
+  disk:
+    size_gb: 20
+    upgrade: true
+    packages: [qemu-guest-agent, nginx]
+    files:
+      - path: /etc/nginx/conf.d/health.conf
+        content: |
+          server { listen 8081; location /health { return 200 "ok\n"; } }
+    run:
+      - systemctl enable qemu-guest-agent nginx
+    selinux_relabel: true
