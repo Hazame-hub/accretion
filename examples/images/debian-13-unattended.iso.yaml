@@ -1,0 +1,32 @@
+# A Debian 13 netinst remastered to install unattended with a preseed: boot it
+# (BIOS or UEFI) and it wipes vda only, installs from deb.debian.org, and
+# reboots into the installed system.
+#
+#   accrete build -f examples/images/debian-13-unattended.iso.yaml
+#
+# Take the netinst and its line of SHA256SUMS from
+# https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/ (Debian 12:
+# cdimage/archive/latest-oldstable/). The builder needs xorriso only.
+apiVersion: accretion/v1alpha1
+kind: ImageBuild
+metadata:
+  name: debian-13-unattended
+  description: Debian 13, one disk, ops user with sudo, guest agent
+spec:
+  format: iso
+  source:
+    path: /srv/iso/debian-13-amd64-netinst.iso
+    sha256: 0000000000000000000000000000000000000000000000000000000000000000 # replace with the ISO's
+  iso:
+    family: debian
+    kernel_args: [console=ttyS0]
+    install:
+      disk: vda
+      finish: reboot
+      guest_agent: true
+      timezone: Etc/UTC
+      packages: [tmux]
+      users:
+        - name: ops
+          sudo: true
+          ssh_keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourKey ops@example"]
