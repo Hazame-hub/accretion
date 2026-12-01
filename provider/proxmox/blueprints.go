@@ -176,6 +176,13 @@ func Blueprints() []plan.Blueprint {
 					Help:    "e.g. virtio,bridge=vmbr0,tag=30 for VLAN 30",
 				},
 				{
+					Name:    "tags",
+					Type:    "string",
+					Default: "",
+					Label:   "Tags",
+					Help:    "Extra Proxmox tags, separated by semicolons or commas. sybil-provisioned is always added.",
+				},
+				{
 					Name:    "net1",
 					Type:    "string",
 					Default: "",
@@ -783,6 +790,13 @@ func Blueprints() []plan.Blueprint {
 					Default: "virtio,bridge=vmbr0",
 					Label:   "Network device",
 					Help:    "e.g. virtio=52:54:00:aa:bb:01,bridge=okd — pin the MAC when the installer's agent-config names hosts by MAC.",
+				},
+				{
+					Name:    "tags",
+					Type:    "string",
+					Default: "",
+					Label:   "Tags",
+					Help:    "Extra Proxmox tags, separated by semicolons or commas. sybil-provisioned and installer are always added.",
 				},
 				{
 					Name:    "on_enrolment_failure",
