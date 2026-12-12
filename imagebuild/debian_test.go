@@ -39,6 +39,9 @@ var debianMenus = map[string]string{
 	"/boot/grub/grub.cfg":    "set timeout=30\nmenuentry 'Install' {\n    linux    /install.amd/vmlinuz vga=788 --- quiet\n    initrd   /install.amd/initrd.gz\n}\nmenuentry 'Graphical install' {\n    linux    /install.amd/gtk/vmlinuz vga=788 --- quiet\n}\n",
 	"/isolinux/isolinux.cfg": "include menu.cfg\nprompt 1\ntimeout 0\n",
 	"/isolinux/txt.cfg":      "label install\n\tmenu label ^Install\n\tkernel /install.amd/vmlinuz\n\tappend vga=788 initrd=/install.amd/initrd.gz --- quiet\n",
+	// As on debian-13.8.0-amd64-netinst.iso: the menu's own timeout starts
+	// the speech installer, with none of the append line's arguments.
+	"/isolinux/spkgtk.cfg": "label installspk\n\tmenu label Install with ^speech synthesis\n\tkernel /install.amd/vmlinuz\n\tappend vga=788 initrd=/install.amd/gtk/initrd.gz speakup.synth=soft --- quiet \n# timeout to speech-enabled install\ntimeout 300\nontimeout /install.amd/vmlinuz vga=788 initrd=/install.amd/gtk/initrd.gz speakup.synth=soft --- quiet \nmenu autoboot Press a key, otherwise speech synthesis will be started in # second{,s}...\n",
 }
 
 var ubuntuMenus = map[string]string{
@@ -149,6 +152,17 @@ func TestDebianISOBuildRuns(t *testing.T) {
 	}
 	if isl := read(t, iso+"/isolinux/isolinux.cfg"); !strings.Contains(isl, "prompt 0") || !strings.Contains(isl, "timeout 30") {
 		t.Errorf("isolinux still waits:\n%s", isl)
+	}
+	// The last timeout read wins, so one left in an included file would start
+	// the speech installer, which stops at "Press enter to continue".
+	spk := read(t, iso+"/isolinux/spkgtk.cfg")
+	for _, gone := range []string{"\ntimeout ", "ontimeout", "menu autoboot"} {
+		if strings.Contains(spk, gone) {
+			t.Errorf("isolinux still starts the speech installer on its own (%q):\n%s", strings.TrimSpace(gone), spk)
+		}
+	}
+	if !strings.Contains(spk, "label installspk") || !strings.Contains(spk, "speakup.synth=soft "+args) {
+		t.Errorf("the speech entry is gone or not unattended:\n%s", spk)
 	}
 	if got := read(t, strings.TrimSuffix(res.Artifact, ".iso")+".preseed.cfg"); got != preseed {
 		t.Error("the preseed beside the ISO is not the one on it")
