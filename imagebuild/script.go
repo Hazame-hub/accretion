@@ -582,6 +582,9 @@ func (w *script) debianISO() error {
 	w.line(`  case "$c" in`)
 	w.line(`    */grub.cfg) if grep -q '^set timeout=' "$f"; then sed -i 's/^set timeout=.*/set timeout=3/' "$f"; else sed -i '1i set timeout=3' "$f"; fi; sed -i '1i set default=0' "$f" ;;`)
 	w.line(`    */isolinux.cfg) sed -i -E 's/^timeout[[:space:]]+[0-9]+/timeout 30/; s/^prompt[[:space:]]+1/prompt 0/' "$f" ;;`)
+	// Debian includes a file that sets its own timeout, to start the speech installer: the last one read wins,
+	// and its ontimeout line carries no preseed. Without it the menu's default entry starts.
+	w.line(`    */isolinux/*.cfg) sed -i -E '/^[[:space:]]*(timeout|ontimeout|menu autoboot)[[:space:]]/Id' "$f" ;;`)
 	w.line(`  esac`)
 	w.line(`  MAPS+=" -map $f $c"`)
 	w.line(`done`)
