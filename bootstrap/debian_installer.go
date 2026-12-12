@@ -182,8 +182,12 @@ func RenderPreseed(o InstallerKickstart, p *Profile, hasPost bool) (string, erro
 	line("d-i mirror/http/hostname string deb.debian.org")
 	line("d-i mirror/http/directory string /debian")
 	line("d-i mirror/http/proxy string")
-	// Root locked; the profile's users are made by the post-install script.
-	line("d-i passwd/root-login boolean false")
+	// No password works for root; the profile's users are made by the
+	// post-install script. root-login false would lock root too, but then the
+	// installer ignores make-user false and asks for a user. The guide's "!"
+	// does not work either: user-setup-ask reads it as no password given.
+	line("d-i passwd/root-login boolean true")
+	line("d-i passwd/root-password-crypted password *")
 	line("d-i passwd/make-user boolean false")
 	line("d-i clock-setup/utc boolean true")
 	line("d-i time/zone string %s", tz)

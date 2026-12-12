@@ -24,7 +24,11 @@ func TestPreseedIsUnattended(t *testing.T) {
 		"d-i partman-auto/disk string /dev/vda\n",
 		"d-i pkgsel/include string openssh-server qemu-guest-agent nginx\n",
 		"d-i time/zone string Europe/Rome\n",
-		"d-i passwd/root-login boolean false\n",
+		// With root-login false the installer forces make-user to true and
+		// asks for a name; with the hash "!" it asks for a root password.
+		"d-i passwd/root-login boolean true\n",
+		"d-i passwd/root-password-crypted password *\n",
+		"d-i passwd/make-user boolean false\n",
 		"d-i debian-installer/exit/poweroff boolean true\n",
 		"d-i mirror/http/directory string /debian\n",
 	} {
