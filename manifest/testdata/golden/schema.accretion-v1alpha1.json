@@ -87,22 +87,25 @@
         "provider": {
           "additionalProperties": false,
           "description": "What builds the machines. The token is never written here: name the file or the environment variable that holds it.",
-          "oneOf": [
-            {
+          "else": {
+            "not": {
               "required": [
-                "token_file"
-              ]
-            },
-            {
-              "required": [
+                "token_file",
                 "token_env"
               ]
             }
-          ],
+          },
+          "if": {
+            "properties": {
+              "endpoint": {
+                "pattern": "^https://"
+              }
+            }
+          },
           "properties": {
             "endpoint": {
-              "description": "The provider's API, e.g. https://host:8006.",
-              "pattern": "^https://",
+              "description": "The provider's API, e.g. https://host:8006, or a libvirt URI such as qemu:///system or qemu+ssh://user@host/system.",
+              "pattern": "^(https://|[a-z][a-z0-9]*(\\+(unix|ssh|libssh|libssh2))?://)",
               "type": "string"
             },
             "token_env": {
@@ -129,6 +132,20 @@
             "type",
             "endpoint"
           ],
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "token_file"
+                ]
+              },
+              {
+                "required": [
+                  "token_env"
+                ]
+              }
+            ]
+          },
           "type": "object"
         },
         "resources": {

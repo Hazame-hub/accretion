@@ -28,13 +28,17 @@ const EnvironmentStandaloneV1Alpha1 = "accretion/v1alpha1"
 type ProviderRef struct {
 	// Type is the provider's registered name.
 	Type string
-	// Endpoint is the provider's API, an https URL.
+	// Endpoint is the provider's API: an https URL, or, for a provider
+	// reached over SSH or a local socket (libvirt), a URI such as
+	// qemu:///system or qemu+ssh://user@host/system.
 	Endpoint string
 	// VerifyTLS checks the endpoint's certificate. True unless the manifest
 	// says verify_tls: false.
 	VerifyTLS bool
 	// TokenFile is the file that holds the token, relative to the manifest's
-	// directory unless absolute. Exactly one of TokenFile and TokenEnv is set.
+	// directory unless absolute. Exactly one of TokenFile and TokenEnv is set
+	// for an https endpoint; neither need be for an SSH or socket URI, where
+	// SSH keys or the socket's permissions are the credential.
 	TokenFile string
 	// TokenEnv is the environment variable that holds the token.
 	TokenEnv string
@@ -60,6 +64,11 @@ const standalonePlaceholder = "accretion-standalone"
 
 // Validate checks the provider block on its own. Its messages never repeat
 // the endpoint, which could carry credentials someone pasted into it.
+//
+// An https endpoint is an API that takes a token: it must name a host, carry
+// no user or password, and have exactly one of token_file and token_env. A
+// socket or SSH URI (SocketOrSSH) carries no password either, but may name
+// an SSH user and needs no token.
 func (p ProviderRef) Validate() error {
 	if !providerTypePattern.MatchString(p.Type) {
 		return fmt.Errorf("type is required: the provider's name, lowercase letters, digits and -")
@@ -68,8 +77,18 @@ func (p ProviderRef) Validate() error {
 	switch {
 	case strings.TrimSpace(p.Endpoint) == "":
 		return fmt.Errorf("endpoint is required")
+	case err == nil && u.User != nil && hasPassword(u):
+		return fmt.Errorf("endpoint must not carry a user or password; the token comes from token_file or token_env")
+	case err == nil && SocketOrSSH(u):
+		switch {
+		case p.TokenFile != "" && p.TokenEnv != "":
+			return fmt.Errorf("set at most one of token_file and token_env, not both")
+		case p.TokenEnv != "" && !envVarPattern.MatchString(p.TokenEnv):
+			return fmt.Errorf("token_env %q is not an environment variable name", p.TokenEnv)
+		}
+		return nil
 	case err != nil || u.Scheme != "https" || u.Host == "":
-		return fmt.Errorf("endpoint must be an https URL, such as https://host:port")
+		return fmt.Errorf("endpoint must be an https URL, such as https://host:port, or a socket or SSH URI such as qemu:///system or qemu+ssh://user@host/system")
 	case u.User != nil:
 		return fmt.Errorf("endpoint must not carry a user or password; the token comes from token_file or token_env")
 	}
@@ -82,6 +101,38 @@ func (p ProviderRef) Validate() error {
 		return fmt.Errorf("token_env %q is not an environment variable name", p.TokenEnv)
 	}
 	return nil
+}
+
+// SocketOrSSH reports whether u reaches its provider over a local socket or
+// SSH rather than an https API: a scheme of letters with no host
+// (qemu:///system), or one whose transport is +unix or +ssh
+// (qemu+ssh://user@host/system). Those carry their credential outside the
+// manifest (SSH keys, the socket's permissions), so they take no token.
+func SocketOrSSH(u *url.URL) bool {
+	if u == nil || !socketScheme.MatchString(u.Scheme) {
+		return false
+	}
+	driver, transport, plus := strings.Cut(u.Scheme, "+")
+	if driver == "http" || driver == "https" {
+		return false
+	}
+	if !plus {
+		return u.Host == "" && u.User == nil
+	}
+	switch transport {
+	case "unix":
+		return u.Host == "" && u.User == nil
+	case "ssh", "libssh", "libssh2":
+		return u.Host != ""
+	}
+	return false
+}
+
+var socketScheme = regexp.MustCompile(`^[a-z][a-z0-9]*(\+[a-z0-9]+)?$`)
+
+func hasPassword(u *url.URL) bool {
+	_, set := u.User.Password()
+	return set
 }
 
 func decodeProvider(node *yaml.Node) (ProviderRef, error) {
@@ -245,6 +296,10 @@ func (p ProviderRef) Token(dir string, getenv func(string) string, warn io.Write
 	}
 	path := p.TokenPath(dir)
 	if path == "" {
+		if u, err := url.Parse(p.Endpoint); err == nil && SocketOrSSH(u) {
+			// The credential is SSH's or the socket's, not a token.
+			return "", nil
+		}
 		return "", fmt.Errorf("spec.provider: exactly one of token_file and token_env is required")
 	}
 	info, err := os.Stat(path)
