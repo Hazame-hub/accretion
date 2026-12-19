@@ -7,9 +7,16 @@ machines until they match. Each machine is tied to its record by the SMBIOS
 UUID it was given when it was built, not by its name or VMID. So a guest that
 somebody else put at the same VMID is never mistaken for yours.
 
-v0.1 has one provider, Proxmox VE. It is the same engine that Sybil
-Continuum's Environments use: the planner, the manifest and the Proxmox code
-are shared, and this module never imports Sybil (`boundary_test.go`).
+It has two providers: **Proxmox VE** and **libvirt** (KVM/QEMU on any Linux
+host, local or over SSH). The planner, the manifest, the state and the apply
+loop are the same for both; only the provider package differs. It is the same
+engine that Sybil Continuum's Environments use, and this module never imports
+Sybil (`boundary_test.go`).
+
+New here? Start with [examples/README.md](examples/README.md): five
+copy-paste examples, from two VMs on your own machine to taking VMs over
+from Terraform. The libvirt provider is described in
+[docs/libvirt.md](docs/libvirt.md).
 
 ## Install
 
@@ -125,6 +132,32 @@ You need:
 The state is kept in `accrete.state.json` beside the manifest, or wherever
 `--state` points. Keep it: it is how accrete knows which machines are its own.
 It holds no endpoint and no credential.
+
+## Quickstart on libvirt (KVM/QEMU, 5 minutes)
+
+You need a Linux host with libvirt and QEMU (`virsh -c qemu:///system list`
+works), `virsh` on the machine you run accrete from, a storage pool (`default`
+is fine) and a libvirt network (`default` is fine).
+
+1. Put a cloud image in the pool, once:
+
+   ```sh
+   curl -LO https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+   virsh vol-create-as default debian-12-genericcloud-amd64.qcow2 2G --format qcow2
+   virsh vol-upload --pool default debian-12-genericcloud-amd64.qcow2 debian-12-genericcloud-amd64.qcow2
+   ```
+2. Copy [examples/libvirt/two-vms.yaml](examples/libvirt/two-vms.yaml). Its
+   endpoint is `qemu:///system`; for another host write
+   `qemu+ssh://user@host/system`, which uses your own SSH config and keys.
+   There is no token: libvirt's credential is the socket or the SSH key.
+3. `accrete plan -f two-vms.yaml`, then `accrete apply -f two-vms.yaml`.
+
+Each machine gets a boot disk copied from the image (or, with
+`linked_clone: true`, a qcow2 overlay backed by it), a domain whose UUID is
+the minted SMBIOS UUID, accrete's owner mark in the domain metadata, and a
+cloud-init seed in its CD-ROM drive. `plan` then reports cores, memory and
+disk drift, `apply` resizes in place, powers machines as declared and
+removes what the manifest drops. See [docs/libvirt.md](docs/libvirt.md).
 
 ## Commands
 
@@ -537,6 +570,10 @@ on it is planned, drift-checked and destroyed like a machine accrete built.
 - Nothing is guessed. A full clone does not record its template, so unless
   `--template` is given (or the VM is a linked clone), `template_vmid` is left
   as a variable (`template_<resource>`) and the plan says it is missing.
+- On libvirt (`--provider libvirt --endpoint qemu:///system`, no token) a
+  linked clone names its image: the volume its qcow2 disk is backed by
+  becomes `template`, with `linked_clone: true`. A full copy leaves
+  `template` as a variable, or takes `--template POOL/VOLUME`.
 - A VM with no SMBIOS UUID, or whose name is not a DNS label, is left out
   with the reason printed. A stopped VM is declared `power: "off"`.
 - init never overwrites a file.
@@ -718,8 +755,8 @@ apply refuses these before sending anything, and exits 1:
   replaces one, which would re-plumb every machine on it.
 - **Firewalls.** A resource that declares `firewall:` is refused.
 - **Other blueprints.** Only `provision-proxmox-vm`, `provision-proxmox-iso-vm`,
-  `install-proxmox-vm`, `image-proxmox-vm` and `build-proxmox-template` are
-  built.
+  `install-proxmox-vm`, `image-proxmox-vm`, `build-proxmox-template` and
+  `provision-libvirt-vm` are built.
 
 Also not done in v0.1:
 
@@ -734,7 +771,10 @@ Also not done in v0.1:
 - **Adopting one machine into an existing manifest.** `accrete init
   --from-cluster` and `accrete import --from-terraform` declare and adopt
   what runs (see above), into a new manifest.
-- **Providers other than Proxmox.**
+- **Providers other than Proxmox and libvirt.** On libvirt, accrete builds
+  from cloud images only (no installer ISOs, no template builds), creates
+  no networks, and `accrete permissions` has nothing to print: an SSH key or
+  a socket grants everything or nothing.
 
 ## For provider authors
 
@@ -747,8 +787,9 @@ the contract:
   interrupted clone resumed without a duplicate, a lost clone answer, refusals
   under the wrong identity, and delete twice.
 
-`provider/fake` passes both, and so does `provider/proxmox` against its
-in-memory PVE (`provider/proxmox/pvetest`).
+`provider/fake` passes both, `provider/proxmox` against its in-memory PVE
+(`provider/proxmox/pvetest`), and `provider/libvirt` against a real libvirtd
+(set `ACCRETE_LIBVIRT_URI=qemu:///system`; no guest OS is needed).
 
 ## Tests
 
@@ -756,4 +797,6 @@ in-memory PVE (`provider/proxmox/pvetest`).
 go test ./...
 ```
 
-Nothing here calls a real hypervisor.
+Nothing here calls a real hypervisor unless you ask: the libvirt suites run
+only with `ACCRETE_LIBVIRT_URI` set (they make and remove a pool named
+`accrete-test`).

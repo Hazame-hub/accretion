@@ -28,16 +28,17 @@ rebuilt. It sends GET requests only, then runs accrete plan on the result.
 
 Usage:
   accrete init --from-terraform STATE --provider TYPE ... [--select REGEX]   (or: accrete import --from-terraform ...)
-  accrete init --from-cluster --provider TYPE --endpoint URL (--token-env VAR | --token-file F)
-               [--name ENV] [--select REGEX] [--template VMID] [--verify-tls=false]
+  accrete init --from-cluster --provider TYPE --endpoint URL [--token-env VAR | --token-file F]
+               [--name ENV] [--select REGEX] [--template IMAGE] [--verify-tls=false]
                [--terraform-state PATH] [-f env.yaml] [--state FILE]
 
 Machines named alike (web-1, web-2, web-3) with the same size and settings
 become one resource with a count. A machine that carries no identity, or
 whose name the blueprint cannot take, is left out and the reason printed.
 An input the machine does not show (the template a full clone came from) is
-never guessed: --template sets it for all of them, or the manifest leaves it
-as a variable to fill in. A machine the Terraform state given with
+never guessed: --template sets it for all of them (a Proxmox template VMID,
+a libvirt POOL/VOLUME), or the manifest leaves it as a variable to fill in.
+On libvirt, a linked clone shows its image: the volume its disk is backed by. A machine the Terraform state given with
 --terraform-state records is left out: Terraform owns it. init never
 overwrites a file.
 
@@ -54,8 +55,8 @@ func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	fs.SetOutput(stderr)
 	fromCluster := fs.Bool("from-cluster", false, "declare the machines the provider runs now")
 	ptype := fs.String("provider", "", "the provider's type")
-	endpoint := fs.String("endpoint", "", "the provider's API, an https URL")
-	tokenEnv := fs.String("token-env", "", "the environment variable holding the API token")
+	endpoint := fs.String("endpoint", "", "the provider's API, an https URL, or a libvirt URI (qemu:///system, qemu+ssh://user@host/system)")
+	tokenEnv := fs.String("token-env", "", "the environment variable holding the API token (none for a libvirt URI)")
 	tokenFile := fs.String("token-file", "", "the file holding the API token, relative to the manifest")
 	verifyTLS := fs.Bool("verify-tls", true, "check the endpoint's certificate")
 	name := fs.String("name", "imported", "the environment's name")
@@ -159,7 +160,7 @@ func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 			continue
 		}
 		for k := range d.Unread {
-			if k == "template_vmid" && *template != "" {
+			if all.TakesImage(k) && *template != "" {
 				d.Inputs[k] = *template
 				delete(d.Unread, k)
 			}
@@ -308,7 +309,7 @@ func groupMachines(name string, ref *envmanifest.ProviderRef, machines []provide
 			inputs[input] = "{{var." + v + "}}"
 			vars[v] = ""
 			msg := fmt.Sprintf("set variables.%s to the %s resource %s's machines came from (%s)", v, input, rname, why)
-			if input == "template_vmid" {
+			if all.TakesImage(input) {
 				msg += ", or run init with --template"
 			}
 			if !unreadSeen[msg] {

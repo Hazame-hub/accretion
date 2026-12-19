@@ -62,8 +62,9 @@ Usage:
   accrete pxe    -f install.yaml [-o DIR]
 
 The manifest is apiVersion accretion/v1alpha1. Its spec.provider names the
-provider, its endpoint, and the file (token_file) or environment variable
-(token_env) holding the API token. --state defaults to accrete.state.json
+provider (proxmox or libvirt), its endpoint, and the file (token_file) or
+environment variable (token_env) holding the API token. A libvirt endpoint
+is a URI (qemu:///system, qemu+ssh://user@host/system) and takes no token. --state defaults to accrete.state.json
 beside the manifest; a missing state means nothing is built yet.
 
 plan changes nothing. apply builds what the plan says to create, resumes

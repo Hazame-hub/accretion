@@ -205,13 +205,17 @@ func StandaloneJSONSchema() map[string]any {
 		"description":          "What builds the machines. The token is never written here: name the file or the environment variable that holds it.",
 		"additionalProperties": false,
 		"required":             []string{"type", "endpoint"},
-		"oneOf": []any{
+		// An https endpoint takes exactly one token source; a socket or SSH
+		// URI (qemu:///system, qemu+ssh://user@host/system) takes none.
+		"if": map[string]any{"properties": map[string]any{"endpoint": map[string]any{"pattern": "^https://"}}},
+		"then": map[string]any{"oneOf": []any{
 			map[string]any{"required": []string{"token_file"}},
 			map[string]any{"required": []string{"token_env"}},
-		},
+		}},
+		"else": map[string]any{"not": map[string]any{"required": []string{"token_file", "token_env"}}},
 		"properties": map[string]any{
 			"type":       map[string]any{"type": "string", "pattern": providerTypePattern.String(), "description": "The provider's registered name."},
-			"endpoint":   map[string]any{"type": "string", "pattern": "^https://", "description": "The provider's API, e.g. https://host:8006."},
+			"endpoint":   map[string]any{"type": "string", "pattern": "^(https://|[a-z][a-z0-9]*(\\+(unix|ssh|libssh|libssh2))?://)", "description": "The provider's API, e.g. https://host:8006, or a libvirt URI such as qemu:///system or qemu+ssh://user@host/system."},
 			"verify_tls": map[string]any{"type": "boolean", "default": true, "description": "Check the endpoint's certificate."},
 			"token_file": map[string]any{"type": "string", "description": "A file holding the token, relative to this manifest. Keep it mode 0600."},
 			"token_env":  map[string]any{"type": "string", "pattern": envVarPattern.String(), "description": "An environment variable holding the token."},

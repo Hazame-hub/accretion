@@ -261,3 +261,39 @@ func TestTheStandaloneSchema(t *testing.T) {
 		t.Fatal("the Sybil schema lost spec.integration")
 	}
 }
+
+func TestSocketAndSSHEndpointsNeedNoToken(t *testing.T) {
+	ok := []string{"qemu:///system", "qemu:///session", "qemu+ssh://root@kvm-01/system", "qemu+ssh://kvm-01/system?keyfile=/k", "qemu+unix:///system"}
+	for _, ep := range ok {
+		if err := (ProviderRef{Type: "libvirt", Endpoint: ep}).Validate(); err != nil {
+			t.Errorf("%s: %v", ep, err)
+		}
+		tok, err := (ProviderRef{Type: "libvirt", Endpoint: ep}).Token(t.TempDir(), func(string) string { return "" }, nil)
+		if err != nil || tok != "" {
+			t.Errorf("%s: token %q, %v", ep, tok, err)
+		}
+	}
+	bad := map[string]string{
+		"qemu+ssh://root:hunter2@kvm-01/system": "must not carry a user or password",
+		"qemu+tcp://kvm-01/system":              "endpoint must be an https URL",
+		"qemu+tls://kvm-01/system":              "endpoint must be an https URL",
+		"http://kvm-01/":                        "endpoint must be an https URL",
+		"https:///x":                            "endpoint must be an https URL",
+	}
+	for ep, want := range bad {
+		err := (ProviderRef{Type: "libvirt", Endpoint: ep, TokenEnv: "T"}).Validate()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v; want %q", ep, err, want)
+		}
+		if err != nil && strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("the error repeats the password: %v", err)
+		}
+	}
+	if err := (ProviderRef{Type: "libvirt", Endpoint: "qemu:///system", TokenEnv: "A", TokenFile: "b"}).Validate(); err == nil {
+		t.Error("both token sources were accepted")
+	}
+	// An https endpoint still needs its token.
+	if err := (ProviderRef{Type: "proxmox", Endpoint: "https://pve:8006"}).Validate(); err == nil {
+		t.Error("an https endpoint without a token was accepted")
+	}
+}
