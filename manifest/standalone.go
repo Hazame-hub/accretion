@@ -168,8 +168,14 @@ func decodeProvider(node *yaml.Node) (ProviderRef, error) {
 }
 
 func encodeProvider(p ProviderRef) providerWire {
-	verify := p.VerifyTLS
-	return providerWire{Type: p.Type, Endpoint: p.Endpoint, VerifyTLS: &verify, TokenFile: p.TokenFile, TokenEnv: p.TokenEnv}
+	w := providerWire{Type: p.Type, Endpoint: p.Endpoint, TokenFile: p.TokenFile, TokenEnv: p.TokenEnv}
+	// A socket or SSH URI has no certificate to check, so the key would only
+	// confuse a reader.
+	if u, err := url.Parse(p.Endpoint); err != nil || !SocketOrSSH(u) {
+		verify := p.VerifyTLS
+		w.VerifyTLS = &verify
+	}
+	return w
 }
 
 // DecodeStandalone parses and validates one accretion/v1alpha1 Environment

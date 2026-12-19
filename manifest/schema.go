@@ -207,7 +207,7 @@ func StandaloneJSONSchema() map[string]any {
 		"required":             []string{"type", "endpoint"},
 		// An https endpoint takes exactly one token source; a socket or SSH
 		// URI (qemu:///system, qemu+ssh://user@host/system) takes none.
-		"if":   map[string]any{"properties": map[string]any{"endpoint": map[string]any{"pattern": "^https://"}}},
+		"if": map[string]any{"properties": map[string]any{"endpoint": map[string]any{"pattern": "^https://"}}},
 		"then": map[string]any{"oneOf": []any{
 			map[string]any{"required": []string{"token_file"}},
 			map[string]any{"required": []string{"token_env"}},

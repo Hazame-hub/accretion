@@ -8,6 +8,7 @@ import (
 
 	"github.com/hazame-hub/accretion/plan"
 	"github.com/hazame-hub/accretion/provider"
+	"github.com/hazame-hub/accretion/provider/libvirt"
 	"github.com/hazame-hub/accretion/provider/proxmox"
 )
 
@@ -62,6 +63,27 @@ var drivers = map[string]Driver{
 		Permissions: proxmox.Permissions,
 		Terraform: &Terraform{Types: proxmox.TerraformTypes, Claim: proxmox.FromTerraform, Observe: proxmox.ClaimFields, Key: proxmox.ClaimKey,
 			Import: proxmox.TerraformImport}},
+	// libvirt has no Permissions: its credential is an SSH key or a socket,
+	// which grants everything or nothing.
+	"libvirt": {Provider: libvirt.New(), Blueprints: libvirt.Blueprints, CheckToken: libvirt.CheckToken, Explain: libvirt.Explain, Recipe: libvirt.Recipe,
+		Terraform: &Terraform{Types: libvirt.TerraformTypes, Claim: libvirt.FromTerraform, Observe: libvirt.ClaimFields, Key: libvirt.ClaimKey,
+			Import: libvirt.TerraformImport}},
+}
+
+// TakesImage reports whether input is, in any blueprint of any provider,
+// the input a machine's image goes in (Proxmox's template_vmid, libvirt's
+// template).
+func TakesImage(input string) bool {
+	for _, d := range drivers {
+		for _, b := range d.Blueprints() {
+			for _, in := range b.Inputs {
+				if in.Name == input && in.TakesImage {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // Lookup returns the driver for a provider type.
