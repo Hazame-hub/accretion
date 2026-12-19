@@ -89,10 +89,9 @@ func (s *session) declare(ctx context.Context, r provider.Resource) provider.Dec
 		}
 	}
 	d.Unread = map[string]string{}
-	switch {
-	case boot == nil:
+	if boot == nil {
 		d.Unread["template"] = "it has no disk"
-	default:
+	} else {
 		pool, vol, inPool := s.poolVolume(ctx, boot.Source)
 		if inPool {
 			in["storage_pool"] = pool

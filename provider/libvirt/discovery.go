@@ -199,10 +199,7 @@ func (s *session) states(ctx context.Context) (map[string]string, error) {
 			continue
 		}
 		u := strings.ToLower(line)
-		if provider.UUIDForms(u) == nil && u != "" {
-			continue
-		}
-		if u == "" {
+		if provider.UUIDForms(u) == nil {
 			continue
 		}
 		switch cur {
@@ -215,9 +212,6 @@ func (s *session) states(ctx context.Context) (map[string]string, error) {
 		case "other":
 			states[u] = "unknown"
 		}
-	}
-	if _, ok := states[""]; ok {
-		delete(states, "")
 	}
 	return states, nil
 }

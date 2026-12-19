@@ -34,11 +34,8 @@ func (s *session) Resize(ctx context.Context, m provider.Target, want provider.S
 		d = ds[0]
 	}
 	var res provider.Resized
-	needsRestart := false
-	if state != "stopped" && (live.VCPU != d.VCPU || live.Memory.bytes() != d.Memory.bytes()) {
-		// Already set and waiting for the next start.
-		needsRestart = true
-	}
+	// A size already set and waiting for the next start needs a restart too.
+	needsRestart := state != "stopped" && (live.VCPU != d.VCPU || live.Memory.bytes() != d.Memory.bytes())
 	if want.Cores > 0 && int(d.VCPU) != want.Cores {
 		n := strconv.Itoa(want.Cores)
 		if _, err := s.virsh(ctx, "setvcpus", "--domain", uuid, "--count", n, "--config", "--maximum"); err != nil {
