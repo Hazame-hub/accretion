@@ -1509,5 +1509,40 @@ func Blueprints() []plan.Blueprint {
 				},
 			},
 		},
+		{
+			ID:          "power-on-proxmox-vm",
+			Name:        "Start a VM (Proxmox)",
+			Description: "Start a VM that is switched off, guarded by the SMBIOS UUID it carries. Starting one that runs changes nothing.",
+			Role:        "power_on",
+			Inputs: []plan.BlueprintInput{
+				{
+					Name:     "integration",
+					Type:     "string",
+					Required: true,
+					Source:   "integrations",
+					Filter:   map[string]string{"type": "proxmox"},
+					Label:    "Proxmox connector",
+				},
+				{
+					Name:     "ref",
+					Type:     "string",
+					Required: true,
+					Label:    "Machine",
+					Help:     "node/qemu/vmid, as the connector reports the machine.",
+				},
+				{
+					Name:     "expected_uuid",
+					Type:     "string",
+					Required: true,
+					Label:    "Identity",
+					Help:     "The SMBIOS UUID the machine carries. A guest that does not carry it is not touched.",
+				},
+				{
+					Name:  "hostname",
+					Type:  "string",
+					Label: "VM name",
+				},
+			},
+		},
 	}
 }

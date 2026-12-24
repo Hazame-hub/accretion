@@ -163,6 +163,10 @@ type Server struct {
 	// lists it. The server's own mutations add nothing to it: a test writes
 	// the entries a change made by somebody would have left.
 	Tasks []Task
+	// BackupStores are the storages with backup content, and Backups what is
+	// on them (backups.go).
+	BackupStores []BackupStore
+	Backups      []Backup
 	// Vnets are the cluster's applied SDN vnets, by name, each with its
 	// zone, as GET /cluster/sdn/vnets lists them.
 	Vnets map[string]string
@@ -425,6 +429,7 @@ func (s *Server) serveLocked(w http.ResponseWriter, r *http.Request) (delay time
 	task := func() { data(upid) }
 
 	switch {
+	case s.backup(r, p, data, fail):
 	case r.Method == http.MethodGet && p == "/nodes":
 		data([]map[string]any{{"node": "pve1", "status": "online", "maxmem": 34359738368, "maxcpu": 16, "mem": 8589934592}})
 	case r.Method == http.MethodPost && p == "/nodes/pve1/qemu":
