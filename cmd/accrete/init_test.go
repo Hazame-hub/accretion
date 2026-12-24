@@ -125,8 +125,8 @@ func TestInitNeverGuessesAFullClonesTemplate(t *testing.T) {
 	pve, dir := initLab(t)
 	manifest := filepath.Join(dir, "env.yaml")
 	out, code := accreteInit(t, pve, "--select", "^web-", "-f", manifest)
-	if code == 0 {
-		t.Errorf("the plan passed with the template unset:\n%s", out)
+	if code != 0 || !strings.Contains(out, `resource "web" does not say "template_vmid"`) {
+		t.Errorf("exit %d, and the plan does not warn about the template:\n%s", code, out)
 	}
 	if !strings.Contains(out, "set variables.template_web to the template_vmid resource web's machines came from (Proxmox does not record which template a full clone was made from), or run init with --template") {
 		t.Errorf("the unread template is not asked for:\n%s", out)
@@ -137,6 +137,22 @@ func TestInitNeverGuessesAFullClonesTemplate(t *testing.T) {
 	}
 	if strings.Contains(string(src), "db-01") || strings.Contains(string(src), "batch") {
 		t.Errorf("--select let other machines in:\n%s", src)
+	}
+
+	// The template is what a rebuild needs, so that is where its absence
+	// stops something: before the machine is deleted, not after.
+	var buf bytes.Buffer
+	code = run(context.Background(), []string{"apply", "-f", manifest, "--replace", "web/0", "--auto-approve"}, strings.NewReader(""), &buf, &buf, func(k string) string {
+		if k == applyTokenVar {
+			return pvetest.Token
+		}
+		return ""
+	})
+	if code == 0 || !strings.Contains(buf.String(), "template_vmid") {
+		t.Errorf("a rebuild without a template: exit %d:\n%s", code, buf.String())
+	}
+	if out, _ := accreteInit(t, pve, "--select", "^web-", "-f", filepath.Join(t.TempDir(), "env.yaml")); !strings.Contains(out, "(1 resources, 2 machines)") {
+		t.Errorf("the refused rebuild removed a machine:\n%s", out)
 	}
 }
 
