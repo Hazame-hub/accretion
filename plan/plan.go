@@ -218,6 +218,11 @@ type Entry struct {
 	Apply              string `json:"apply,omitempty"`
 	LifecycleBlueprint string `json:"lifecycle_blueprint,omitempty"`
 	Blocked            string `json:"blocked,omitempty"`
+	// Namesake is the ref of a guest that already carries the name this
+	// instance would be built with and that nothing accounts for. The line is
+	// then unknown and nothing is created; an embedder that can adopt offers
+	// that guest.
+	Namesake string `json:"namesake,omitempty"`
 	// MintedUUID and BuiltName are the guards that run carries: the identity
 	// the machine was built with and the name it was given. Server-side only.
 	MintedUUID string `json:"-"`
@@ -475,7 +480,6 @@ func Build(env envmanifest.Environment, w World) Plan {
 	if unpinned {
 		plan.Limits = append(plan.Limits, ImageNotPinned)
 	}
-	plan.Errors = append(plan.Errors, checkInputs(instances, world)...)
 
 	current := map[instanceKey]Realization{}
 	for _, r := range world.Realizations {
@@ -498,6 +502,14 @@ func Build(env envmanifest.Environment, w World) Plan {
 		}
 		building[key] = run.ID
 	}
+	inputErrs, inputWarnings := checkInputs(instances, world, func(in Instance) bool {
+		key := instanceKey{in.Resource, in.Index}
+		_, realized := current[key]
+		_, inFlight := building[key]
+		return realized || inFlight || namesake(withConnector(in, world), world) != ""
+	})
+	plan.Errors = append(plan.Errors, inputErrs...)
+	plan.Warnings = append(plan.Warnings, inputWarnings...)
 	networks, netErrs := planNetworks(env, world, buildingNetworks)
 	plan.Networks = networks
 	plan.Errors = append(plan.Errors, netErrs...)
@@ -615,18 +627,18 @@ func Build(env envmanifest.Environment, w World) Plan {
 		default:
 			entry.Action = ActionCreate
 			entry.ControlPlane = controlPlanes[key]
-			// A guest of this name that nothing accounts for is most likely
-			// what a create that failed part-way left behind: its clone was
-			// made, and the failure came before its realization was. A
-			// second create would build another machine of the same name
-			// beside it, which every identity rule here then has to tell
-			// apart from the first.
-			if name := BuiltNameInput(entry.Inputs); name != "" {
-				if ref, taken := world.Unmanaged[name]; taken {
-					entry.Action = ActionUnknown
-					entry.Reason = fmt.Sprintf("a guest named %q is already on the provider (%s) and nothing built for an environment accounts for it; "+
-						"a create that failed part-way may have left it. Retry that run, or remove the guest, before this instance is created", name, ref)
-				}
+			// A guest of this name that nothing accounts for is a machine
+			// somebody made, or what a create that failed part-way left: its
+			// clone was made, and the failure came before its realization
+			// was. Either way a second create would build another machine of
+			// the same name beside it. Which of the two it is, a person
+			// knows and the provider does not, and only one of them may be
+			// thrown away: the reason never says to remove it.
+			if ref := namesake(entry.Inputs, world); ref != "" {
+				entry.Action = ActionUnknown
+				entry.Namesake = ref
+				entry.Reason = fmt.Sprintf("a guest named %q is already on the provider (%s) and nothing built for an environment accounts for it. "+
+					"If it is the machine you mean, adopt it. If a create that failed part-way left it, retry that run", BuiltNameInput(entry.Inputs), ref)
 			}
 		}
 		plan.Entries = append(plan.Entries, entry)
@@ -829,13 +841,17 @@ func checkReferences(env envmanifest.Environment, world Snapshot) []string {
 // is reviewed intent, and a misspelled `memroy_mb` silently dropped is a
 // machine with the default memory that the manifest says otherwise about.
 //
+// A required input is what a build needs. exists says an instance stands
+// already, or a machine of its name does, so nothing is about to build it: a
+// machine made by hand has no template to name, and one it lacks is then a
+// warning, not a manifest that does not plan.
+//
 // One message per resource and problem, not per instance: ten instances
 // missing the same input are one mistake.
-func checkInputs(instances []Instance, world Snapshot) []string {
+func checkInputs(instances []Instance, world Snapshot, exists func(Instance) bool) (errs, warnings []string) {
 	if world.Connector == nil {
-		return nil
+		return nil, nil
 	}
-	var errs []string
 	reported := map[string]bool{}
 	for _, in := range instances {
 		bp := blueprintByID(world.Blueprints, in.Blueprint)
@@ -876,16 +892,21 @@ func checkInputs(instances []Instance, world Snapshot) []string {
 			}
 		}
 		full := withConnector(in, world)
+		there := exists(in)
 		for _, s := range specs {
 			if !s.Required || s.Default != nil {
 				continue
 			}
 			if v, ok := full[s.Name]; !ok || v == nil || v == "" {
+				if there {
+					report(&warnings, reported, fmt.Sprintf("resource %q does not say %q: what stands is planned and checked, and could not be built again", in.Resource, s.Name))
+					continue
+				}
 				report(&errs, reported, fmt.Sprintf("resource %q: blueprint %q requires input %q", in.Resource, in.Blueprint, s.Name))
 			}
 		}
 	}
-	return errs
+	return errs, warnings
 }
 
 // BootstrapInputType is the blueprint input type that holds a bootstrap

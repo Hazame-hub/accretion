@@ -18,3 +18,13 @@ func unmanagedNotes(p *Plan, world Snapshot) {
 		}
 	}
 }
+
+// namesake is the ref of a guest nothing accounts for that carries the name
+// these inputs would build a machine with, "" when there is none.
+func namesake(inputs map[string]any, world Snapshot) string {
+	name := BuiltNameInput(inputs)
+	if name == "" {
+		return ""
+	}
+	return world.Unmanaged[name]
+}
