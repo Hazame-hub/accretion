@@ -83,11 +83,16 @@ func InstallFiles(r Recipe) (answer, post string, err error) {
 		Disk:       in.Disk,
 		Finish:     finish,
 		GuestAgent: in.GuestAgent,
+		Layout:     in.Partitioning,
 		Header:     fmt.Sprintf("Written by accrete for the installer image %s (recipe %s).", r.Metadata.Name, r.Digest()[:12]),
 	}
 	switch iso.family() {
 	case FamilyDebian, FamilyUbuntu:
-		post, err = bootstrap.InstallerPostScript(&profile)
+		if iso.family() == FamilyDebian {
+			post, err = bootstrap.PreseedPostScript(opts, &profile)
+		} else {
+			post, err = bootstrap.InstallerPostScript(&profile)
+		}
 		if err != nil {
 			return "", "", err
 		}

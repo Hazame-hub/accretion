@@ -58,6 +58,7 @@ Usage:
   accrete export (--terraform | --retire --terraform-state PATH) -f env.yaml [...]
   accrete image fedora-coreos [--stream stable] [--storage local]
   accrete build  -f image.yaml [--out DIR] [--script]
+  accrete layout check|render -f layout.yaml [--target T] [--as FILE]
   accrete bundle -f install.yaml [-o DIR]
   accrete pxe    -f install.yaml [-o DIR]
 
@@ -142,6 +143,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	if len(args) > 0 && args[0] == "build" {
 		return runBuild(ctx, args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "layout" {
+		return runLayout(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "bundle" {
 		return runBundle(args[1:], stdout, stderr)

@@ -1,0 +1,21 @@
+# A system disk and a data disk in its own volume group, mounted at /data.
+apiVersion: accretion/v1alpha1
+kind: DiskLayout
+metadata:
+  name: data-disk
+spec:
+  firmware: uefi
+  disks:
+    - name: os
+      size_gb: 30
+      partitions:
+        - {size: 1GiB, fs: xfs, mount: /boot}
+        - {size: grow, fs: xfs, mount: /}
+    - name: data
+      size_gb: 100
+      partitions:
+        - {size: grow, pv: vg_data}
+  volume_groups:
+    - name: vg_data
+      volumes:
+        - {name: data, size: grow, fs: xfs, mount: /data}

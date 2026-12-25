@@ -1,0 +1,150 @@
+  storage:
+    swap:
+      size: 0
+    config:
+      - type: disk
+        id: disk-os
+        path: /dev/sda
+        ptable: gpt
+        wipe: superblock-recursive
+        preserve: false
+        grub_device: true
+      - type: partition
+        id: disk-os-biosboot
+        device: disk-os
+        number: 1
+        size: 1M
+        preserve: false
+        flag: bios_grub
+      - type: partition
+        id: disk-os-esp
+        device: disk-os
+        number: 2
+        size: 600M
+        preserve: false
+        flag: boot
+      - type: partition
+        id: disk-os-part1
+        device: disk-os
+        number: 3
+        size: 1024M
+        preserve: false
+      - type: partition
+        id: disk-os-part2
+        device: disk-os
+        number: 4
+        size: -1
+        preserve: false
+        flag: lvm
+      - type: lvm_volgroup
+        id: vg-vg_root
+        name: vg_root
+        devices: [disk-os-part2]
+        preserve: false
+      - type: lvm_partition
+        id: lv-vg_root-root
+        volgroup: vg-vg_root
+        name: root
+        size: 12288M
+        preserve: false
+      - type: lvm_partition
+        id: lv-vg_root-swap
+        volgroup: vg-vg_root
+        name: swap
+        size: 2048M
+        preserve: false
+      - type: lvm_partition
+        id: lv-vg_root-tmp
+        volgroup: vg-vg_root
+        name: tmp
+        size: 2048M
+        preserve: false
+      - type: lvm_partition
+        id: lv-vg_root-log
+        volgroup: vg-vg_root
+        name: log
+        size: 4096M
+        preserve: false
+      - type: lvm_partition
+        id: lv-vg_root-home
+        volgroup: vg-vg_root
+        name: home
+        size: 4096M
+        preserve: false
+      - type: lvm_partition
+        id: lv-vg_root-var
+        volgroup: vg-vg_root
+        name: var
+        preserve: false
+      - type: format
+        id: fmt-disk-os-esp
+        volume: disk-os-esp
+        fstype: fat32
+        preserve: false
+      - type: format
+        id: fmt-disk-os-part1
+        volume: disk-os-part1
+        fstype: xfs
+        preserve: false
+      - type: format
+        id: fmt-lv-vg_root-root
+        volume: lv-vg_root-root
+        fstype: xfs
+        preserve: false
+      - type: format
+        id: fmt-lv-vg_root-swap
+        volume: lv-vg_root-swap
+        fstype: swap
+        preserve: false
+      - type: format
+        id: fmt-lv-vg_root-tmp
+        volume: lv-vg_root-tmp
+        fstype: xfs
+        preserve: false
+      - type: format
+        id: fmt-lv-vg_root-log
+        volume: lv-vg_root-log
+        fstype: xfs
+        preserve: false
+      - type: format
+        id: fmt-lv-vg_root-home
+        volume: lv-vg_root-home
+        fstype: xfs
+        preserve: false
+      - type: format
+        id: fmt-lv-vg_root-var
+        volume: lv-vg_root-var
+        fstype: xfs
+        preserve: false
+      - type: mount
+        id: mnt-lv-vg_root-root
+        device: fmt-lv-vg_root-root
+        path: /
+      - type: mount
+        id: mnt-disk-os-part1
+        device: fmt-disk-os-part1
+        path: /boot
+      - type: mount
+        id: mnt-disk-os-esp
+        device: fmt-disk-os-esp
+        path: /boot/efi
+      - type: mount
+        id: mnt-lv-vg_root-home
+        device: fmt-lv-vg_root-home
+        path: /home
+      - type: mount
+        id: mnt-lv-vg_root-tmp
+        device: fmt-lv-vg_root-tmp
+        path: /tmp
+      - type: mount
+        id: mnt-lv-vg_root-var
+        device: fmt-lv-vg_root-var
+        path: /var
+      - type: mount
+        id: mnt-lv-vg_root-log
+        device: fmt-lv-vg_root-log
+        path: /var/log
+      - type: mount
+        id: mnt-lv-vg_root-swap
+        device: fmt-lv-vg_root-swap
+        path: none

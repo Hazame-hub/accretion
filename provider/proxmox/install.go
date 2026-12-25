@@ -1,12 +1,15 @@
 package proxmox
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
-
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
+	"github.com/hazame-hub/accretion/disklayout"
 	"github.com/hazame-hub/accretion/plan"
 	"github.com/hazame-hub/accretion/provider"
 )
@@ -74,6 +77,8 @@ func InstallBlueprints() []plan.Blueprint {
 				Help: "RHEL 9 needs x86-64-v2 at least; host is faster and pins the VM to this hardware."},
 			{Name: "net0", Type: "string", Default: "virtio,bridge=vmbr0", Label: "Network device",
 				Help: "The one card; the kickstart takes DHCP on it."},
+			{Name: "partitioning", Type: "string", Label: "Disk layout",
+				Help: "How the install disk is partitioned: a disk layout (accretion/v1alpha1 DiskLayout, or its spec) with one disk and bios or auto firmware. Empty: automatic partitioning."},
 			{Name: "bootstrap", Type: "bootstrap", Label: "Bootstrap profile",
 				Help: "Users with their SSH keys and sudo, packages, timezone and files, written into the kickstart. Root stays locked. Commands to run are refused. A {{secret.name}} comes from ACCRETE_SECRET_NAME and is on storage only until the install is done, when the disc is deleted."},
 		},
@@ -137,6 +142,10 @@ func installRecipe(inputs map[string]any, str func(string, string) string, num f
 		}
 		sizes[in.key] = n
 	}
+	layout, err := layoutInput(inputs["partitioning"], sizes["disk_gb"])
+	if err != nil {
+		return provider.Recipe{}, err
+	}
 	shape := provider.Shape{Cores: sizes["cores"], MemoryMB: sizes["memory_mb"], CPU: cpu, DiskGB: sizes["disk_gb"],
 		NICs: []string{str("net0", "virtio,bridge=vmbr0")}}
 	return provider.Recipe{
@@ -151,6 +160,7 @@ func installRecipe(inputs map[string]any, str func(string, string) string, num f
 			Create:       provider.CreateRequest{Name: hostname, Placement: node, Shape: shape, DiskStorage: disk, Installer: iso},
 			AnswerFormat: format,
 			Disk:         KickstartDisk,
+			Layout:       layout,
 			Timeout:      time.Duration(sizes["install_timeout_minutes"]) * time.Minute,
 			ISOSHA256:    strings.ToLower(sum),
 		},
@@ -234,3 +244,40 @@ const (
 // the kickstart to partition it and nothing else: the first disk on the
 // VirtIO SCSI controller Create gives the VM.
 const KickstartDisk = "sda"
+
+// layoutInput reads the partitioning input: a disk layout as YAML or JSON
+// text, or as the object a manifest gives. The machine has one disk and
+// boots SeaBIOS, so the layout must have one disk, fit in diskGB and not ask
+// for UEFI alone.
+func layoutInput(v any, diskGB int) (*disklayout.Spec, error) {
+	var data []byte
+	switch t := v.(type) {
+	case nil:
+		return nil, nil
+	case string:
+		if strings.TrimSpace(t) == "" {
+			return nil, nil
+		}
+		data = []byte(t)
+	default:
+		b, err := yaml.Marshal(t)
+		if err != nil {
+			return nil, fmt.Errorf("input partitioning: %w", err)
+		}
+		data = b
+	}
+	spec, err := disklayout.ParseSpec(data)
+	if err != nil {
+		return nil, fmt.Errorf("input partitioning: %w", err)
+	}
+	if len(spec.Disks) != 1 {
+		return nil, fmt.Errorf("input partitioning: the layout has %d disks; this blueprint makes one", len(spec.Disks))
+	}
+	if spec.FirmwareOrDefault() == disklayout.FirmwareUEFI {
+		return nil, errors.New("input partitioning: firmware uefi: this blueprint makes SeaBIOS machines; use bios or auto")
+	}
+	if need := spec.MinDiskGB()[0]; need > diskGB {
+		return nil, fmt.Errorf("input partitioning: the layout needs a %d GiB disk; disk_gb is %d", need, diskGB)
+	}
+	return &spec, nil
+}

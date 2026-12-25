@@ -34,6 +34,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/hazame-hub/accretion/bootstrap"
+	"github.com/hazame-hub/accretion/disklayout"
 )
 
 // APIVersion and Kind identify a recipe file.
@@ -134,6 +135,10 @@ type Install struct {
 	Finish string `json:"finish,omitempty" yaml:"finish,omitempty"`
 	// GuestAgent installs and enables qemu-guest-agent.
 	GuestAgent bool `json:"guest_agent,omitempty" yaml:"guest_agent,omitempty"`
+	// Partitioning, when set, is how the disks are laid out (package
+	// disklayout), Disk being the guest's name for its first disk. Without
+	// it, Disk alone is partitioned automatically.
+	Partitioning *disklayout.Spec `json:"partitioning,omitempty" yaml:"partitioning,omitempty"`
 	// Profile: users (keys and crypt hashes only), packages, timezone and
 	// files. Its run commands are refused: they would run in the installer.
 	bootstrap.Profile `json:",inline" yaml:",inline"`
@@ -363,6 +368,20 @@ func (i ISO) validate() error {
 		return fmt.Errorf("imagebuild: spec.iso.install.finish %q is not reboot or poweroff", in.Finish)
 	case len(in.Run) > 0:
 		return errors.New("imagebuild: spec.iso.install.run is not supported: its commands would run in the installer, not on the installed machine; use files")
+	}
+	if in.Partitioning != nil {
+		if err := in.Partitioning.Validate(); err != nil {
+			return fmt.Errorf("imagebuild: spec.iso.install.partitioning: %w", err)
+		}
+		devs, err := in.Partitioning.Devices(in.Disk)
+		if err != nil {
+			return fmt.Errorf("imagebuild: spec.iso.install.partitioning: %w", err)
+		}
+		if i.family() == FamilyDebian {
+			if _, err := in.Partitioning.Preseed(devs); err != nil {
+				return fmt.Errorf("imagebuild: spec.iso.install.partitioning: %w", err)
+			}
+		}
 	}
 	if i.family() != FamilyRedHat {
 		for n, p := range in.Packages {

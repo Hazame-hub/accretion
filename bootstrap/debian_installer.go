@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/hazame-hub/accretion/disklayout"
 )
 
 // Unattended installs for the Debian family: a Debian preseed and an Ubuntu
@@ -131,6 +133,10 @@ func installPackages(o InstallerKickstart, p *Profile) []string {
 		}
 		pk = append(pk, p.Packages...)
 	}
+	return dedupe(pk)
+}
+
+func dedupe(pk []string) []string {
 	seen := map[string]bool{}
 	out := pk[:0]
 	for _, x := range pk {
@@ -140,6 +146,35 @@ func installPackages(o InstallerKickstart, p *Profile) []string {
 		}
 	}
 	return out
+}
+
+// PreseedPostScript is the script a Debian ISO carries at
+// PreseedPostScriptPath: the layout's disks after the first (the Debian
+// installer partitions only the first), then InstallerPostScript. Empty when
+// neither has anything to do.
+func PreseedPostScript(o InstallerKickstart, p *Profile) (string, error) {
+	post, err := InstallerPostScript(p)
+	if err != nil {
+		return "", err
+	}
+	if o.Layout == nil {
+		return post, nil
+	}
+	devs, err := o.layoutDevices()
+	if err != nil {
+		return "", fmt.Errorf("preseed: %w", err)
+	}
+	lp, err := o.Layout.Preseed(devs)
+	if err != nil {
+		return "", fmt.Errorf("preseed: %w", err)
+	}
+	switch {
+	case lp.DisksScript == "":
+		return post, nil
+	case post == "":
+		return lp.DisksScript, nil
+	}
+	return lp.DisksScript + "\n" + post, nil
 }
 
 // PreseedPostScriptPath is where on the ISO the preseed expects the
@@ -159,6 +194,18 @@ func RenderPreseed(o InstallerKickstart, p *Profile, hasPost bool) (string, erro
 	tz := "Etc/UTC"
 	if p != nil && p.Timezone != "" {
 		tz = p.Timezone
+	}
+	var layoutPreseed disklayout.Preseed
+	bootDisk := o.Disk
+	if o.Layout != nil {
+		devs, err := o.layoutDevices()
+		if err != nil {
+			return "", fmt.Errorf("preseed: %w", err)
+		}
+		bootDisk = devs[0]
+		if layoutPreseed, err = o.Layout.Preseed(devs); err != nil {
+			return "", fmt.Errorf("preseed: %w", err)
+		}
 	}
 	host := o.Hostname
 	if host == "" {
@@ -192,26 +239,34 @@ func RenderPreseed(o InstallerKickstart, p *Profile, hasPost bool) (string, erro
 	line("d-i clock-setup/utc boolean true")
 	line("d-i time/zone string %s", tz)
 	line("d-i clock-setup/ntp boolean true")
-	line("d-i partman-auto/disk string /dev/%s", o.Disk)
-	line("d-i partman-auto/method string regular")
-	line("d-i partman-auto/choose_recipe select atomic")
-	line("d-i partman-lvm/device_remove_lvm boolean true")
-	line("d-i partman-md/device_remove_md boolean true")
-	line("d-i partman-lvm/confirm boolean true")
-	line("d-i partman-lvm/confirm_nooverwrite boolean true")
-	line("d-i partman-efi/non_efi_system boolean true")
-	line("d-i partman-partitioning/confirm_write_new_label boolean true")
-	line("d-i partman/choose_partition select finish")
-	line("d-i partman/confirm boolean true")
-	line("d-i partman/confirm_nooverwrite boolean true")
+	if o.Layout != nil {
+		b.WriteString(layoutPreseed.Lines)
+	} else {
+		line("d-i partman-auto/disk string /dev/%s", o.Disk)
+		line("d-i partman-auto/method string regular")
+		line("d-i partman-auto/choose_recipe select atomic")
+		line("d-i partman-lvm/device_remove_lvm boolean true")
+		line("d-i partman-md/device_remove_md boolean true")
+		line("d-i partman-lvm/confirm boolean true")
+		line("d-i partman-lvm/confirm_nooverwrite boolean true")
+		line("d-i partman-efi/non_efi_system boolean true")
+		line("d-i partman-partitioning/confirm_write_new_label boolean true")
+		line("d-i partman/choose_partition select finish")
+		line("d-i partman/confirm boolean true")
+		line("d-i partman/confirm_nooverwrite boolean true")
+	}
 	line("d-i apt-setup/cdrom/set-first boolean false")
 	line("d-i apt-setup/disable-cdrom-entries boolean true")
 	line("tasksel tasksel/first multiselect standard, ssh-server")
-	line("d-i pkgsel/include string %s", strings.Join(installPackages(o, p), " "))
+	pk := installPackages(o, p)
+	if o.Layout != nil {
+		pk = dedupe(append(pk, layoutPreseed.Packages...))
+	}
+	line("d-i pkgsel/include string %s", strings.Join(pk, " "))
 	line("d-i pkgsel/upgrade select none")
 	line("popularity-contest popularity-contest/participate boolean false")
 	line("d-i grub-installer/only_debian boolean true")
-	line("d-i grub-installer/bootdev string /dev/%s", o.Disk)
+	line("d-i grub-installer/bootdev string /dev/%s", bootDisk)
 	if hasPost {
 		line("d-i preseed/late_command string cp /cdrom%s /target/root/accrete-post.sh; in-target sh /root/accrete-post.sh; rm -f /target/root/accrete-post.sh", PreseedPostScriptPath)
 	}
@@ -258,11 +313,23 @@ func RenderAutoinstall(o InstallerKickstart, p *Profile, hasPost bool) (string, 
 	line("        match:")
 	line("          name: \"e*\"")
 	line("        dhcp4: true")
-	line("  storage:")
-	line("    layout:")
-	line("      name: direct")
-	line("      match:")
-	line("        path: /dev/%s", o.Disk)
+	if o.Layout != nil {
+		devs, err := o.layoutDevices()
+		if err != nil {
+			return "", fmt.Errorf("autoinstall: %w", err)
+		}
+		storage, err := o.Layout.Autoinstall(devs)
+		if err != nil {
+			return "", fmt.Errorf("autoinstall: %w", err)
+		}
+		b.WriteString(storage)
+	} else {
+		line("  storage:")
+		line("    layout:")
+		line("      name: direct")
+		line("      match:")
+		line("        path: /dev/%s", o.Disk)
+	}
 	line("  ssh:")
 	line("    install-server: true")
 	line("    allow-pw: false")
