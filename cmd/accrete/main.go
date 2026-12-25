@@ -60,6 +60,7 @@ Usage:
   accrete build  -f image.yaml [--out DIR] [--script]
   accrete bundle -f install.yaml [-o DIR]
   accrete pxe    -f install.yaml [-o DIR]
+  accrete profile render -f profile.yaml --target kickstart|preseed|autoinstall|cloud-init|terraform [-o DIR]
 
 The manifest is apiVersion accretion/v1alpha1. Its spec.provider names the
 provider (proxmox or libvirt), its endpoint, and the file (token_file) or
@@ -108,6 +109,9 @@ import --from-terraform adopts machines Terraform owns and writes the
 removed blocks for Terraform to forget them (accrete import -h); export
 writes import blocks for Terraform to take machines over, then --retire
 drops accrete's records (accrete export -h). Neither edits a Terraform state.
+profile reads a SystemProfile (locale, packages, users, SSH, services,
+hardening) and writes it for an installer or cloud-init, contacting nothing
+(accrete profile -h).
 bundle and pxe read a NetworkInstall file, not an Environment manifest, and
 contact nothing. bundle writes one kickstart for many machines, each picking
 its own profile by UUID, serial or MAC. pxe writes an iPXE gate, that
@@ -145,6 +149,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	if len(args) > 0 && args[0] == "bundle" {
 		return runBundle(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "profile" {
+		return runProfile(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "pxe" {
 		return runPXE(args[1:], stdout, stderr)
