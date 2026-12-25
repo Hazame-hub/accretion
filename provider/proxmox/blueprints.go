@@ -1544,5 +1544,75 @@ func Blueprints() []plan.Blueprint {
 				},
 			},
 		},
+		{
+			ID:          "power-off-proxmox-vm",
+			Name:        "Shut down a VM (Proxmox)",
+			Description: "Shut a running VM down cleanly, guarded by the SMBIOS UUID it carries. Shutting down one that is off changes nothing.",
+			Role:        "power_off",
+			Inputs: []plan.BlueprintInput{
+				{
+					Name:     "integration",
+					Type:     "string",
+					Required: true,
+					Source:   "integrations",
+					Filter:   map[string]string{"type": "proxmox"},
+					Label:    "Proxmox connector",
+				},
+				{
+					Name:     "ref",
+					Type:     "string",
+					Required: true,
+					Label:    "Machine",
+					Help:     "node/qemu/vmid, as the connector reports the machine.",
+				},
+				{
+					Name:     "expected_uuid",
+					Type:     "string",
+					Required: true,
+					Label:    "Identity",
+					Help:     "The SMBIOS UUID the machine carries. A guest that does not carry it is not touched.",
+				},
+				{
+					Name:  "hostname",
+					Type:  "string",
+					Label: "VM name",
+				},
+			},
+		},
+		{
+			ID:          "restart-proxmox-vm",
+			Name:        "Restart a VM (Proxmox)",
+			Description: "Restart a running VM, guarded by the SMBIOS UUID it carries.",
+			Role:        "restart",
+			Inputs: []plan.BlueprintInput{
+				{
+					Name:     "integration",
+					Type:     "string",
+					Required: true,
+					Source:   "integrations",
+					Filter:   map[string]string{"type": "proxmox"},
+					Label:    "Proxmox connector",
+				},
+				{
+					Name:     "ref",
+					Type:     "string",
+					Required: true,
+					Label:    "Machine",
+					Help:     "node/qemu/vmid, as the connector reports the machine.",
+				},
+				{
+					Name:     "expected_uuid",
+					Type:     "string",
+					Required: true,
+					Label:    "Identity",
+					Help:     "The SMBIOS UUID the machine carries. A guest that does not carry it is not touched.",
+				},
+				{
+					Name:  "hostname",
+					Type:  "string",
+					Label: "VM name",
+				},
+			},
+		},
 	}
 }
