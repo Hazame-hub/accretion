@@ -33,7 +33,7 @@ Exit status: 0 done, 2 the layout is not valid or --as cannot be rendered.
 
 func runLayout(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || (args[0] != "check" && args[0] != "render") {
-		fmt.Fprint(stderr, layoutUsage)
+		_, _ = fmt.Fprint(stderr, layoutUsage)
 		return 2
 	}
 	verb := args[0]
@@ -46,74 +46,74 @@ func runLayout(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *file == "" {
-		fmt.Fprint(stderr, layoutUsage)
+		_, _ = fmt.Fprint(stderr, layoutUsage)
 		return 2
 	}
 	data, err := os.ReadFile(*file)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 2
 	}
 	l, err := disklayout.Parse(data)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 2
 	}
 	r, err := l.Spec.Render(*target, l.Metadata.Name)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 2
 	}
 	if verb == "check" {
-		fmt.Fprintf(stdout, "%s: valid. Disks %v GiB, mounts %v.\n", l.Metadata.Name, r.MinDiskGB, r.Mounts)
+		_, _ = fmt.Fprintf(stdout, "%s: valid. Disks %v GiB, mounts %v.\n", l.Metadata.Name, r.MinDiskGB, r.Mounts)
 		if r.PreseedError != "" {
-			fmt.Fprintf(stdout, "Debian preseed: not possible: %s\n", r.PreseedError)
+			_, _ = fmt.Fprintf(stdout, "Debian preseed: not possible: %s\n", r.PreseedError)
 		}
 		return 0
 	}
 	preseed := func() (string, bool) {
 		if r.PreseedError != "" {
-			fmt.Fprintln(stderr, r.PreseedError)
+			_, _ = fmt.Fprintln(stderr, r.PreseedError)
 			return "", false
 		}
 		return r.Preseed, true
 	}
 	switch *as {
 	case "kickstart":
-		fmt.Fprint(stdout, r.Kickstart)
+		_, _ = fmt.Fprint(stdout, r.Kickstart)
 	case "preseed":
 		p, ok := preseed()
 		if !ok {
 			return 2
 		}
-		fmt.Fprint(stdout, p)
+		_, _ = fmt.Fprint(stdout, p)
 	case "preseed-disks":
 		if _, ok := preseed(); !ok {
 			return 2
 		}
-		fmt.Fprint(stdout, r.PreseedDisksScript)
+		_, _ = fmt.Fprint(stdout, r.PreseedDisksScript)
 	case "autoinstall":
-		fmt.Fprint(stdout, r.Autoinstall)
+		_, _ = fmt.Fprint(stdout, r.Autoinstall)
 	case "terraform":
-		fmt.Fprint(stdout, r.Terraform)
+		_, _ = fmt.Fprint(stdout, r.Terraform)
 	case "json":
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r)
 	case "":
-		fmt.Fprintf(stdout, "# --- kickstart (storage)\n%s\n", r.Kickstart)
+		_, _ = fmt.Fprintf(stdout, "# --- kickstart (storage)\n%s\n", r.Kickstart)
 		if r.PreseedError != "" {
-			fmt.Fprintf(stdout, "# --- preseed: not possible: %s\n\n", r.PreseedError)
+			_, _ = fmt.Fprintf(stdout, "# --- preseed: not possible: %s\n\n", r.PreseedError)
 		} else {
-			fmt.Fprintf(stdout, "# --- preseed (partman)\n%s\n", r.Preseed)
+			_, _ = fmt.Fprintf(stdout, "# --- preseed (partman)\n%s\n", r.Preseed)
 			if r.PreseedDisksScript != "" {
-				fmt.Fprintf(stdout, "# --- preseed: other disks, run in the installed system\n%s\n", r.PreseedDisksScript)
+				_, _ = fmt.Fprintf(stdout, "# --- preseed: other disks, run in the installed system\n%s\n", r.PreseedDisksScript)
 			}
 		}
-		fmt.Fprintf(stdout, "# --- autoinstall (under autoinstall:)\n%s\n", r.Autoinstall)
-		fmt.Fprintf(stdout, "# --- terraform (%s)\n%s", r.Target, r.Terraform)
+		_, _ = fmt.Fprintf(stdout, "# --- autoinstall (under autoinstall:)\n%s\n", r.Autoinstall)
+		_, _ = fmt.Fprintf(stdout, "# --- terraform (%s)\n%s", r.Target, r.Terraform)
 	default:
-		fmt.Fprintf(stderr, "--as %q is not kickstart, preseed, preseed-disks, autoinstall, terraform or json\n", *as)
+		_, _ = fmt.Fprintf(stderr, "--as %q is not kickstart, preseed, preseed-disks, autoinstall, terraform or json\n", *as)
 		return 2
 	}
 	return 0

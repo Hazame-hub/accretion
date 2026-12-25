@@ -632,25 +632,6 @@ func (s Spec) Mounts() []string {
 	return out
 }
 
-// usesFS reports whether any partition or volume uses fs.
-func (s Spec) usesFS(fs string) bool {
-	for _, d := range s.Disks {
-		for _, p := range d.Partitions {
-			if p.FS == fs {
-				return true
-			}
-		}
-	}
-	for _, vg := range s.VolumeGroups {
-		for _, v := range vg.Volumes {
-			if v.FS == fs {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // vgDisks lists the disk indexes a volume group's physical volumes are on.
 func (s Spec) vgDisks(name string) []int {
 	var out []int
