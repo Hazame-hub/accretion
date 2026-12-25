@@ -1,0 +1,23 @@
+d-i partman-auto/disk string /dev/sda
+d-i partman-auto/method string regular
+d-i partman-partitioning/choose_label select gpt
+d-i partman-partitioning/default_label string gpt
+d-i partman-auto/expert_recipe string \
+    accrete :: \
+    1 1 1 free $iflabel{ gpt } $reusemethod{ } method{ biosgrub } . \
+    630 630 630 free $iflabel{ gpt } $reusemethod{ } method{ efi } format{ } . \
+    1074 1074 1074 ext4 method{ format } format{ } use_filesystem{ } filesystem{ ext4 } mountpoint{ /boot } . \
+    2148 2148 2148 linux-swap method{ swap } format{ } . \
+    1074 1000000 1000000000 ext4 method{ format } format{ } use_filesystem{ } filesystem{ ext4 } mountpoint{ / } .
+d-i partman-auto/choose_recipe select accrete
+d-i partman-lvm/device_remove_lvm boolean true
+d-i partman-md/device_remove_md boolean true
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+d-i partman-efi/non_efi_system boolean true
+d-i partman-basicfilesystems/no_swap boolean false
+d-i partman/mount_style select uuid
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/hazame-hub/accretion/disklayout"
 )
 
 // KickstartLabel is the label of the disc Anaconda reads a kickstart from
@@ -21,6 +23,8 @@ type Install struct {
 	Hostname string
 	// Disk is the guest's name for the disk the build created (sda).
 	Disk string
+	// Layout, when set, is how Disk is partitioned (see InstallerKickstart).
+	Layout *disklayout.Spec
 }
 
 var (
@@ -50,6 +54,7 @@ func RenderKickstart(in Install, p *Profile) (string, error) {
 		Disk:       in.Disk,
 		Finish:     "poweroff",
 		GuestAgent: true,
+		Layout:     in.Layout,
 		Header:     fmt.Sprintf("Written by accrete for %s. It is rendered from the manifest: edit that, not this.", in.Hostname),
 	}, p)
 }
@@ -69,6 +74,16 @@ type InstallerKickstart struct {
 	GuestAgent bool
 	// Header is the comment on the first line.
 	Header string
+	// Layout, when set, is how the disks are partitioned, Disk being the
+	// guest's name for its first disk; without one, Disk alone is wiped and
+	// partitioned automatically (autopart, the atomic recipe, the direct
+	// layout).
+	Layout *disklayout.Spec
+}
+
+// layoutDevices is the guest name of each of o.Layout's disks.
+func (o InstallerKickstart) layoutDevices() ([]string, error) {
+	return o.Layout.Devices(o.Disk)
 }
 
 // RenderInstallerKickstart writes an unattended RHEL-family kickstart that
@@ -120,11 +135,23 @@ func RenderInstallerKickstart(o InstallerKickstart, p *Profile) (string, error) 
 	line("firewall --enabled --service=ssh")
 	line("skipx")
 	line("firstboot --disable")
-	line("ignoredisk --only-use=%s", o.Disk)
-	line("zerombr")
-	line("clearpart --all --initlabel --drives=%s", o.Disk)
-	line("autopart")
-	line("bootloader --boot-drive=%s", o.Disk)
+	if o.Layout != nil {
+		devs, err := o.layoutDevices()
+		if err != nil {
+			return "", fmt.Errorf("kickstart: %w", err)
+		}
+		storage, err := o.Layout.Kickstart(devs)
+		if err != nil {
+			return "", fmt.Errorf("kickstart: %w", err)
+		}
+		b.WriteString(storage)
+	} else {
+		line("ignoredisk --only-use=%s", o.Disk)
+		line("zerombr")
+		line("clearpart --all --initlabel --drives=%s", o.Disk)
+		line("autopart")
+		line("bootloader --boot-drive=%s", o.Disk)
+	}
 	if o.GuestAgent {
 		line("services --enabled=qemu-guest-agent,sshd")
 	} else {

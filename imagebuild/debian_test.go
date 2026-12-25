@@ -1,6 +1,8 @@
 package imagebuild
 
 import (
+	"github.com/hazame-hub/accretion/disklayout"
+
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,5 +241,35 @@ func TestFamilyValidation(t *testing.T) {
 	}
 	if err := base().Validate(); err != nil {
 		t.Errorf("the debian recipe is refused: %v", err)
+	}
+}
+
+func TestAnISORecipeTakesADiskLayout(t *testing.T) {
+	r, err := Parse([]byte(debianInstall))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := disklayout.ParseSpec([]byte("disks:\n  - name: os\n    partitions:\n      - {size: 1GiB, fs: ext4, mount: /boot}\n      - {size: grow, fs: ext4, mount: /}\n  - name: data\n    partitions:\n      - {size: grow, fs: xfs, mount: /data}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Spec.ISO.Install.Partitioning = &spec
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	answer, post, err := InstallFiles(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(answer, "choose_recipe select accrete") || !strings.Contains(post, "/data") {
+		t.Errorf("answer:\n%s\npost:\n%s", answer, post)
+	}
+	spec.Disks[1].Partitions[0].Mount = "/var"
+	if err := r.Validate(); err == nil || !strings.Contains(err.Error(), "partitioning") {
+		t.Errorf("/var on a second disk on Debian: %v", err)
+	}
+	r.Spec.ISO.Family = FamilyUbuntu
+	if err := r.Validate(); err != nil {
+		t.Errorf("ubuntu takes it: %v", err)
 	}
 }

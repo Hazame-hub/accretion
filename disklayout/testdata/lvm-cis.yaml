@@ -1,0 +1,27 @@
+# A RHEL-style server layout: /boot on a partition, everything else in LVM,
+# with /var, /var/log, /tmp and /home split off as hardening guides ask.
+apiVersion: accretion/v1alpha1
+kind: DiskLayout
+metadata:
+  name: lvm-cis
+  description: LVM with separate /var, /var/log, /tmp and /home
+spec:
+  firmware: auto
+  disks:
+    - name: os
+      size_gb: 40
+      partitions:
+        - size: 1GiB
+          fs: xfs
+          mount: /boot
+        - size: grow
+          pv: vg_root
+  volume_groups:
+    - name: vg_root
+      volumes:
+        - {name: root, size: 12GiB, fs: xfs, mount: /}
+        - {name: swap, size: 2GiB, fs: swap}
+        - {name: tmp, size: 2GiB, fs: xfs, mount: /tmp}
+        - {name: log, size: 4GiB, fs: xfs, mount: /var/log}
+        - {name: home, size: 4GiB, fs: xfs, mount: /home}
+        - {name: var, size: grow, fs: xfs, mount: /var}

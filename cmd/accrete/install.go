@@ -55,7 +55,7 @@ func kickstart(rec provider.Recipe, fill filler) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return bootstrap.RenderKickstart(bootstrap.Install{Hostname: rec.Hostname, Disk: rec.Install.Disk}, profile)
+	return bootstrap.RenderKickstart(bootstrap.Install{Hostname: rec.Hostname, Disk: rec.Install.Disk, Layout: rec.Install.Layout}, profile)
 }
 
 func (a *applier) install(run uuid.UUID, rec provider.Recipe) error {

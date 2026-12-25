@@ -1,0 +1,29 @@
+d-i partman-auto/disk string /dev/sda
+d-i partman-auto/method string lvm
+d-i partman-auto-lvm/guided_size string max
+d-i partman-partitioning/choose_label select gpt
+d-i partman-partitioning/default_label string gpt
+d-i partman-auto/expert_recipe string \
+    accrete :: \
+    1 1 1 free $iflabel{ gpt } $reusemethod{ } method{ biosgrub } . \
+    630 630 630 free $iflabel{ gpt } $reusemethod{ } method{ efi } format{ } . \
+    1074 1074 1074 xfs method{ format } format{ } use_filesystem{ } filesystem{ xfs } mountpoint{ /boot } . \
+    26848 1000000 1000000000 ext4 method{ lvm } vg_name{ vg_root } . \
+    12885 12885 12885 xfs $lvmok{ } in_vg{ vg_root } lv_name{ root } method{ format } format{ } use_filesystem{ } filesystem{ xfs } mountpoint{ / } . \
+    2148 2148 2148 linux-swap $lvmok{ } in_vg{ vg_root } lv_name{ swap } method{ swap } format{ } . \
+    2148 2148 2148 xfs $lvmok{ } in_vg{ vg_root } lv_name{ tmp } method{ format } format{ } use_filesystem{ } filesystem{ xfs } mountpoint{ /tmp } . \
+    4295 4295 4295 xfs $lvmok{ } in_vg{ vg_root } lv_name{ log } method{ format } format{ } use_filesystem{ } filesystem{ xfs } mountpoint{ /var/log } . \
+    4295 4295 4295 xfs $lvmok{ } in_vg{ vg_root } lv_name{ home } method{ format } format{ } use_filesystem{ } filesystem{ xfs } mountpoint{ /home } . \
+    1074 1000000 1000000000 xfs $lvmok{ } in_vg{ vg_root } lv_name{ var } method{ format } format{ } use_filesystem{ } filesystem{ xfs } mountpoint{ /var } .
+d-i partman-auto/choose_recipe select accrete
+d-i partman-lvm/device_remove_lvm boolean true
+d-i partman-md/device_remove_md boolean true
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+d-i partman-efi/non_efi_system boolean true
+d-i partman-basicfilesystems/no_swap boolean false
+d-i partman/mount_style select uuid
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true

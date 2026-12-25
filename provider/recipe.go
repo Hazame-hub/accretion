@@ -1,6 +1,10 @@
 package provider
 
-import "time"
+import (
+	"time"
+
+	"github.com/hazame-hub/accretion/disklayout"
+)
 
 // Recipe is how one declared machine is built with a Writer: the clone it
 // starts from, where its seed goes and what the seed says. A provider turns a
@@ -126,6 +130,8 @@ type InstallRecipe struct {
 	// Disk is the guest's name for the disk Create makes, the only one the
 	// answer file may partition.
 	Disk string
+	// Layout, when set, is how the answer file partitions Disk.
+	Layout *disklayout.Spec
 	// Timeout bounds one apply's wait for the installer to power the machine
 	// off.
 	Timeout time.Duration

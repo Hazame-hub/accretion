@@ -1,0 +1,12 @@
+# One disk, no LVM: /boot, swap and the rest as /.
+apiVersion: accretion/v1alpha1
+kind: DiskLayout
+metadata:
+  name: simple
+spec:
+  disks:
+    - name: os
+      partitions:
+        - {size: 1GiB, fs: ext4, mount: /boot}
+        - {size: 2GiB, fs: swap}
+        - {size: grow, fs: ext4, mount: /}
