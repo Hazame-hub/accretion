@@ -1,0 +1,38 @@
+apiVersion: accretion/v1alpha1
+kind: SystemProfile
+metadata:
+  name: base-hardened
+  description: Hardened base for every machine
+spec:
+  locale: fr_FR.UTF-8
+  keyboard: ch-fr
+  timezone: Europe/Paris
+  packages:
+    all: [vim, curl]
+    redhat: [chrony]
+    debian: [chrony]
+    ubuntu: [chrony]
+  groups:
+    - name: ops
+      gid: 2000
+  users:
+    - name: alice
+      sudo: true
+      groups: [ops]
+      ssh_keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC0ffee alice@example"]
+  ssh:
+    port: 2222
+    allow_groups: [ops]
+    banner: "Authorized use only"
+  services:
+    enable: {redhat: [chronyd], debian: [chrony], ubuntu: [chrony]}
+    disable: {debian: [exim4]}
+  sysctl:
+    net.ipv4.ip_forward: "1"
+  hardening:
+    kernel: true
+    no_core_dumps: true
+    automatic_security_updates: true
+    audit: true
+    unused_filesystems: true
+    mandatory_access_control: true

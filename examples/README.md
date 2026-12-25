@@ -15,8 +15,11 @@ another tool built.
 More, once these work: [cloud-template.yaml](cloud-template.yaml) builds a
 Proxmox template from a cloud image, [fedora-coreos.yaml](fedora-coreos.yaml)
 runs any OS from a disk image, [images/](images/) builds custom ISOs, qcow2
-and OCI images (`accrete build`), and [network-install/](network-install/)
-installs physical machines over the network.
+and OCI images (`accrete build`), [network-install/](network-install/)
+installs physical machines over the network, and
+[system-profile/](system-profile/) writes one system profile (users, SSH,
+packages, hardening) as a kickstart, a preseed, an autoinstall, a cloud-init
+user-data or a Terraform cloudinit_config (`accrete profile render`).
 
 Examples 1 and 2 differ only in `spec.provider` and the blueprint's inputs:
 the plan, the state, `apply` and `destroy` are the same.
