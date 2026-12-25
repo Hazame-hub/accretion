@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/hazame-hub/accretion/bootstrap"
+	"github.com/hazame-hub/accretion/sysprofile"
 )
 
 // ResultPrefix starts the one line of a build's output that reports what it
@@ -86,6 +87,17 @@ func InstallFiles(r Recipe) (answer, post string, err error) {
 		Layout:     in.Partitioning,
 		Header:     fmt.Sprintf("Written by accrete for the installer image %s (recipe %s).", r.Metadata.Name, r.Digest()[:12]),
 	}
+	// A system profile brings its own users, packages and files, merged
+	// with the recipe's, plus a script (groups, services, SELinux) run in
+	// the installed system, and the locale and keyboard set on the answer.
+	var system *sysprofile.Installer
+	if in.System != nil {
+		sys, err := in.System.ForInstaller(iso.family(), profile)
+		if err != nil {
+			return "", "", fmt.Errorf("imagebuild: spec.iso.install.system: %w", err)
+		}
+		system, profile = &sys, sys.Profile
+	}
 	switch iso.family() {
 	case FamilyDebian, FamilyUbuntu:
 		if iso.family() == FamilyDebian {
@@ -96,14 +108,23 @@ func InstallFiles(r Recipe) (answer, post string, err error) {
 		if err != nil {
 			return "", "", err
 		}
+		if system != nil {
+			post = system.Post(post)
+		}
 		if iso.family() == FamilyDebian {
 			answer, err = bootstrap.RenderPreseed(opts, &profile, post != "")
 		} else {
 			answer, err = bootstrap.RenderAutoinstall(opts, &profile, post != "")
 		}
+		if err == nil && system != nil {
+			answer, err = system.Answer(answer, finish)
+		}
 		return answer, post, err
 	}
 	answer, err = bootstrap.RenderInstallerKickstart(opts, &profile)
+	if err == nil && system != nil {
+		answer, err = system.Answer(answer, finish)
+	}
 	return answer, "", err
 }
 

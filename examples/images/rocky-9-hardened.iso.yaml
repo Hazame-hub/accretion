@@ -1,0 +1,55 @@
+# A Rocky 9 DVD remastered to install unattended with a disk layout and a
+# system profile: the two documents the designers write, put side by side
+# under install. Copy them from examples/disk-layouts and
+# examples/system-profile (their spec only), or from Sybil's designers.
+#
+#   accrete build -f examples/images/rocky-9-hardened.iso.yaml
+#
+# The recipe's own users, packages, timezone and files are merged with the
+# profile's; a user or file named on both sides is refused.
+apiVersion: accretion/v1alpha1
+kind: ImageBuild
+metadata:
+  name: rocky-9-hardened
+  description: Rocky 9, simple layout, hardened base profile
+spec:
+  format: iso
+  source:
+    url: https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-dvd.iso
+    sha256: 0000000000000000000000000000000000000000000000000000000000000000 # replace with the DVD's
+  iso:
+    kernel_args: [inst.text]
+    install:
+      disk: vda
+      guest_agent: true
+      partitioning:
+        disks:
+          - name: os
+            partitions:
+              - {size: 1GiB, fs: ext4, mount: /boot}
+              - {size: 2GiB, fs: swap}
+              - {size: grow, fs: xfs, mount: /}
+      system:
+        locale: fr_FR.UTF-8
+        keyboard: ch-fr
+        timezone: Europe/Paris
+        packages:
+          all: [vim, curl, chrony]
+        groups:
+          - name: ops
+        users:
+          - name: alice
+            sudo: true
+            groups: [ops]
+            ssh_keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourKey alice@example"]
+        ssh:
+          port: 2222
+          allow_groups: [ops]
+        services:
+          enable: {redhat: [chronyd]}
+        hardening:
+          kernel: true
+          no_core_dumps: true
+          automatic_security_updates: true
+          audit: true
+          mandatory_access_control: true
