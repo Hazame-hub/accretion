@@ -35,6 +35,7 @@ import (
 
 	"github.com/hazame-hub/accretion/bootstrap"
 	"github.com/hazame-hub/accretion/disklayout"
+	"github.com/hazame-hub/accretion/sysprofile"
 )
 
 // APIVersion and Kind identify a recipe file.
@@ -139,6 +140,12 @@ type Install struct {
 	// disklayout), Disk being the guest's name for its first disk. Without
 	// it, Disk alone is partitioned automatically.
 	Partitioning *disklayout.Spec `json:"partitioning,omitempty" yaml:"partitioning,omitempty"`
+	// System, when set, is the installed system (package sysprofile, the
+	// spec of a SystemProfile): locale, keyboard, packages, users, SSH,
+	// services, kernel settings and hardening. The users, packages,
+	// timezone and files below are merged into it; a user or file named on
+	// both sides is refused.
+	System *sysprofile.Spec `json:"system,omitempty" yaml:"system,omitempty"`
 	// Profile: users (keys and crypt hashes only), packages, timezone and
 	// files. Its run commands are refused: they would run in the installer.
 	bootstrap.Profile `json:",inline" yaml:",inline"`
@@ -399,6 +406,11 @@ func (i ISO) validate() error {
 	rest.Packages = nil
 	if err := rest.Validate(); err != nil {
 		return err
+	}
+	if in.System != nil {
+		if _, err := in.System.ForInstaller(i.family(), in.Profile); err != nil {
+			return fmt.Errorf("imagebuild: spec.iso.install.system: %w", err)
+		}
 	}
 	return noSecrets(in.Files)
 }

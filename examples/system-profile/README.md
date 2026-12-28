@@ -35,3 +35,13 @@ unattended-upgrades), `audit` (auditd), `unused_filesystems`,
 `mandatory_access_control` (SELinux enforcing, or AppArmor). Firewall rules
 are not part of a profile: the SSH port it opens on RHEL is the only
 exception, so a machine on another port stays reachable.
+
+## In an ISO recipe
+
+An ISO recipe takes a profile's spec under `spec.iso.install.system`, beside
+the disk layout under `spec.iso.install.partitioning`:
+[rocky-9-hardened.iso.yaml](../images/rocky-9-hardened.iso.yaml). The ISO
+then installs the machine with the profile's locale, keyboard, packages,
+users, SSH server, services and hardening. The recipe's own users, packages,
+timezone and files are merged with the profile's; a user or a file named on
+both sides, or two different timezones, is refused.
